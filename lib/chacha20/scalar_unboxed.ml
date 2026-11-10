@@ -1,18 +1,18 @@
 module I = Stdlib_upstream_compatible.Int32_u
 
-let[@zero_alloc] copy_unboxed_array_16l ~(src : int32# array)
-    ~(dst : int32# array) =
+let[@zero_alloc] copy_unboxed_array_16l ~(src : int32_u array)
+    ~(dst : int32_u array) =
   let open Int32_u_array in
   for i = 0 to 15 do
     dst.%(i) <- src.%(i)
   done
 
-let[@zero_alloc] rotl32 (x : int32#) n : int32# =
+let[@zero_alloc] rotl32 (x : int32_u) n : int32_u =
   let x = I.logor (I.shift_left x n) (I.shift_right_logical x (32 - n)) in
   x
 
-let[@zero_alloc] mat_add ~(initial_state : int32# array)
-    ~(updated_state : int32# array) : unit =
+let[@zero_alloc] mat_add ~(initial_state : int32_u array)
+    ~(updated_state : int32_u array) : unit =
   let open Int32_u_array in
   for i = 0 to 15 do
     updated_state.%(i) <- I.add initial_state.%(i) updated_state.%(i)
@@ -37,7 +37,7 @@ let[@zero_alloc] quarter_round arr a b c d =
   arr.%(b) <- logxor arr.%(b) arr.%(c);
   arr.%(b) <- rotl32 arr.%(b) 7
 
-let[@zero_alloc] inner_block (state : int32# array) : unit =
+let[@zero_alloc] inner_block (state : int32_u array) : unit =
   quarter_round state 0 4 8 12;
   quarter_round state 1 5 9 13;
   quarter_round state 2 6 10 14;

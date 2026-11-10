@@ -9,8 +9,7 @@ module Functions (F : Ctypes.FOREIGN) = struct
 
       SODIUM_EXPORT int crypto_stream_chacha20_ietf_xor_ic(unsigned char *c,
       const unsigned char *m, unsigned long long mlen, const unsigned char *n,
-      uint32_t ic, const unsigned char *k) __attribute__ ((nonnull(1, 4, 6)));
-  *)
+      uint32_t ic, const unsigned char *k) __attribute__ ((nonnull(1, 4, 6))); *)
 
   let crypto_stream_chacha20_ietf_xor_ic =
     foreign "crypto_stream_chacha20_ietf_xor_ic"

@@ -3,11 +3,13 @@
 (library
  (name crypto_oracles)
  ; ctypes backward compatibility shims warn sometimes; suppress them
- (flags (:standard -w -9-27))
+ (flags
+  (:standard -w -9-27))
  (ctypes
   (external_library_name libsodium)
   (build_flags_resolver pkg_config)
-  (headers (include "sodium.h"))
+  (headers
+   (include "sodium.h"))
   (type_description
    (instance Types)
    (functor Type_description))
