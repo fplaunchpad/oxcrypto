@@ -8,7 +8,7 @@ OCaml's cryptographic ecosystem currently relies on high-performance implementat
 
 ## Setup
 
-Toolchain version: `oxcaml-compiler.5.2.0minus39`
+Toolchain version: `oxcaml-compiler.5.4.0-ox9`
 
 ```sh
 opam switch create oxcaml --repos ox=git+https://github.com/oxcaml/opam-repository.git,default --empty
@@ -30,4 +30,3 @@ dune build --profile release # release build
 dune runtest # this runs all the tests, including the slow differential tests comparing the libsodium implementation
 ALCOTEST_QUICK_TESTS=true dune runtest # run only the fast tests
 ```
-
