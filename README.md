@@ -22,7 +22,9 @@ opam switch import opam-oxcaml.export.json
 opam install . --deps-only --with-test
 ```
 
-### Build & test
+Additionally, the tests and benchmarks need `libsodium` and `pkg-config`.
+
+## Build & test
 
 ```sh
 dune build
@@ -30,3 +32,13 @@ dune build --profile release # release build
 dune runtest # this runs all the tests, including the slow differential tests comparing the libsodium implementation
 ALCOTEST_QUICK_TESTS=true dune runtest # run only the fast tests
 ```
+
+### Benchmark
+
+Compares the OxCaml implementations against libsodium (direct and via ctypes), mirage-crypto and cryptokit, from 64 B to 1 MB. The run is pinned to one core on Linux.
+
+```sh
+./bench.sh
+```
+
+The bench reports are present in `reports/bench-<host>-<date>.txt`. 

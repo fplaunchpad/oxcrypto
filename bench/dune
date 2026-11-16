@@ -1,0 +1,33 @@
+(rule
+ (targets c_flags.sexp link_flags.sexp)
+ (action
+  (progn
+   (with-stdout-to
+    c_flags.sexp
+    (run sh -c "echo \"($(pkg-config --cflags libsodium))\""))
+   (with-stdout-to
+    link_flags.sexp
+    (run
+     sh
+     -c
+     "echo '('; for f in $(pkg-config --libs libsodium); do echo \"-ccopt $f\"; done; echo ')'")))))
+
+(executable
+ (name main)
+ (modules main)
+ (foreign_stubs
+  (language c)
+  (names libsodium_stubs)
+  (flags
+   (:standard -O2)
+   (:include c_flags.sexp)))
+ (link_flags
+  (:include link_flags.sexp))
+ (libraries
+  chacha20
+  crypto_oracles
+  mirage-crypto
+  cryptokit
+  core
+  core_bench
+  core_unix.command_unix))
