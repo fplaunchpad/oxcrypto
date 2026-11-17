@@ -63,6 +63,37 @@ print_context() {
     echo "# load: $(uptime)"
 }
 
+throughput_table() {
+    awk '
+# Reads a core_bench table. For each "<tier>:<size>" row, finds Time/Run (the
+# first value with a time unit) and prints throughput. Skips the nop tier.
+function to_ns(tok,   v, u) {
+  gsub(/_/, "", tok)
+  u = tok; sub(/^[0-9.]+/, "", u)
+  v = tok + 0
+  if (u == "ns") return v
+  if (u == "us") return v * 1e3
+  if (u == "ms") return v * 1e6
+  if (u == "s")  return v * 1e9
+  return -1
+}
+BEGIN {
+  printf "%-26s %12s %10s\n", "name", "MB/s", "ns/byte"
+}
+$1 ~ /^[a-z_0-9]+:[0-9]+$/ && $1 !~ /^nop:/ {
+  split($1, p, ":"); size = p[2] + 0
+  for (i = 2; i <= NF; i++) {
+    if ($i ~ /^[0-9][0-9_.]*(ns|us|ms|s)$/) { ns = to_ns($i); break }
+  }
+  if (ns > 0 && size > 0) {
+    nsb = ns / size
+    printf "%-26s %12.1f %10.3f\n", $1, 1000 / nsb, nsb
+  }
+  ns = -1
+}
+    '
+}
+
 # Run one tier in its own process and append its table to the result file.
 # BENCH_TIER tells bench/main.exe which tier to run.
 run_tier() {
@@ -71,7 +102,16 @@ run_tier() {
         echo
         echo "## tier: ${tier}"
     } >>"$out"
-    BENCH_TIER="$tier" ${pin[@]+"${pin[@]}"} "$exe" "${bench_flags[@]}" >>"$out"
+    local table
+    table="$(BENCH_TIER="$tier" ${pin[@]+"${pin[@]}"} "$exe" "${bench_flags[@]}")"
+    {
+        echo "$table"
+        if [ "$tier" != nop ]; then
+            echo
+            echo "throughput (MB/s = 10^6 bytes per second)"
+            echo "$table" | throughput_table
+        fi
+    } >>"$out"
 }
 
 # ----------------------------------------------------------------
