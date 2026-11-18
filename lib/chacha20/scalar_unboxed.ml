@@ -4,7 +4,7 @@ let[@zero_alloc] copy_unboxed_array_16l ~(src : int32_u array)
     ~(dst : int32_u array) =
   let open Int32_u_array in
   for i = 0 to 15 do
-    dst.%(i) <- src.%(i)
+    uset dst i (uget src i)
   done
 
 let[@zero_alloc] rotl32 (x : int32_u) n : int32_u =
@@ -15,43 +15,49 @@ let[@zero_alloc] mat_add ~(initial_state : int32_u array)
     ~(updated_state : int32_u array) : unit =
   let open Int32_u_array in
   for i = 0 to 15 do
-    updated_state.%(i) <- I.add initial_state.%(i) updated_state.%(i)
+    uset updated_state i (I.add (uget initial_state i) (uget updated_state i))
   done
 
-let[@zero_alloc] quarter_round arr a b c d =
+let[@zero_alloc] quarter_round_unchecked arr a b c d =
   let open I in
   let open Int32_u_array in
-  arr.%(a) <- add arr.%(a) arr.%(b);
-  arr.%(d) <- logxor arr.%(d) arr.%(a);
-  arr.%(d) <- rotl32 arr.%(d) 16;
+  uset arr a (add (uget arr a) (uget arr b));
+  uset arr d (logxor (uget arr d) (uget arr a));
+  uset arr d (rotl32 (uget arr d) 16);
 
-  arr.%(c) <- add arr.%(c) arr.%(d);
-  arr.%(b) <- logxor arr.%(b) arr.%(c);
-  arr.%(b) <- rotl32 arr.%(b) 12;
+  uset arr c (add (uget arr c) (uget arr d));
+  uset arr b (logxor (uget arr b) (uget arr c));
+  uset arr b (rotl32 (uget arr b) 12);
 
-  arr.%(a) <- add arr.%(a) arr.%(b);
-  arr.%(d) <- logxor arr.%(d) arr.%(a);
-  arr.%(d) <- rotl32 arr.%(d) 8;
+  uset arr a (add (uget arr a) (uget arr b));
+  uset arr d (logxor (uget arr d) (uget arr a));
+  uset arr d (rotl32 (uget arr d) 8);
 
-  arr.%(c) <- add arr.%(c) arr.%(d);
-  arr.%(b) <- logxor arr.%(b) arr.%(c);
-  arr.%(b) <- rotl32 arr.%(b) 7
+  uset arr c (add (uget arr c) (uget arr d));
+  uset arr b (logxor (uget arr b) (uget arr c));
+  uset arr b (rotl32 (uget arr b) 7)
+
+let[@zero_alloc] quarter_round arr a b c d =
+  let n = Int32_u_array.len arr in
+  if a < 0 || a >= n || b < 0 || b >= n || c < 0 || c >= n || d < 0 || d >= n
+  then invalid_arg "Scalar_unboxed.quarter_round: index out of bounds"
+  else quarter_round_unchecked arr a b c d
 
 let[@zero_alloc] inner_block (state : int32_u array) : unit =
-  quarter_round state 0 4 8 12;
-  quarter_round state 1 5 9 13;
-  quarter_round state 2 6 10 14;
-  quarter_round state 3 7 11 15;
-  quarter_round state 0 5 10 15;
-  quarter_round state 1 6 11 12;
-  quarter_round state 2 7 8 13;
-  quarter_round state 3 4 9 14
+  quarter_round_unchecked state 0 4 8 12;
+  quarter_round_unchecked state 1 5 9 13;
+  quarter_round_unchecked state 2 6 10 14;
+  quarter_round_unchecked state 3 7 11 15;
+  quarter_round_unchecked state 0 5 10 15;
+  quarter_round_unchecked state 1 6 11 12;
+  quarter_round_unchecked state 2 7 8 13;
+  quarter_round_unchecked state 3 4 9 14
 
 let[@zero_alloc] prepare_keystream ~counter ~final_state ~initial_state =
   let open Int32_u_array in
   copy_unboxed_array_16l ~src:initial_state ~dst:final_state;
-  final_state.%(12) <- counter;
-  initial_state.%(12) <- counter;
+  uset final_state 12 counter;
+  uset initial_state 12 counter;
 
   for _ = 0 to 9 do
     inner_block final_state
