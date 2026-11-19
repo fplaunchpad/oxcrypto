@@ -18,30 +18,35 @@ let[@zero_alloc] mat_add ~(initial_state : int32_u array)
     uset updated_state i (I.add (uget initial_state i) (uget updated_state i))
   done
 
-let[@zero_alloc] quarter_round_unchecked arr a b c d =
+let[@zero_alloc] quarter_round_unchecked arr ia ib ic id =
   let open I in
   let open Int32_u_array in
-  uset arr a (add (uget arr a) (uget arr b));
-  uset arr d (logxor (uget arr d) (uget arr a));
-  uset arr d (rotl32 (uget arr d) 16);
+  let a = uget arr ia in
+  let b = uget arr ib in
+  let c = uget arr ic in
+  let d = uget arr id in
 
-  uset arr c (add (uget arr c) (uget arr d));
-  uset arr b (logxor (uget arr b) (uget arr c));
-  uset arr b (rotl32 (uget arr b) 12);
+  let a = add a b in
+  let d = rotl32 (logxor d a) 16 in
+  let c = add c d in
+  let b = rotl32 (logxor b c) 12 in
+  let a = add a b in
+  let d = rotl32 (logxor d a) 8 in
+  let c = add c d in
+  let b = rotl32 (logxor b c) 7 in
 
-  uset arr a (add (uget arr a) (uget arr b));
-  uset arr d (logxor (uget arr d) (uget arr a));
-  uset arr d (rotl32 (uget arr d) 8);
+  uset arr ia a;
+  uset arr ib b;
+  uset arr ic c;
+  uset arr id d
 
-  uset arr c (add (uget arr c) (uget arr d));
-  uset arr b (logxor (uget arr b) (uget arr c));
-  uset arr b (rotl32 (uget arr b) 7)
-
-let[@zero_alloc] quarter_round arr a b c d =
+let[@zero_alloc] quarter_round arr ia ib ic id =
   let n = Int32_u_array.len arr in
-  if a < 0 || a >= n || b < 0 || b >= n || c < 0 || c >= n || d < 0 || d >= n
+  if
+    ia < 0 || ia >= n || ib < 0 || ib >= n || ic < 0 || ic >= n || id < 0
+    || id >= n
   then invalid_arg "Scalar_unboxed.quarter_round: index out of bounds"
-  else quarter_round_unchecked arr a b c d
+  else quarter_round_unchecked arr ia ib ic id
 
 let[@zero_alloc] inner_block (state : int32_u array) : unit =
   quarter_round_unchecked state 0 4 8 12;
