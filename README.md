@@ -42,3 +42,16 @@ Compares the OxCaml implementations against libsodium (direct and via ctypes), m
 ```
 
 The bench reports are present in `reports/bench-<host>-<date>.txt`. 
+
+---
+
+# Notes
+
+## Gaps in OxCaml (`5.4.0+ox` on arm64)
+
+### No rotate instruction for 32-bit integers
+
+ChaCha20 does four 32-bit rotates in every quarter-round. arm64 has a single-instruction rotate (`ror`), but OxCaml does not emit it:
+
+- A rotate of an `int32_u` compiles to 5 instructions (`and`, shift, shift, `orr`, `sxtw`) instead of 1.
+- The usual idiom, `logor (shift_left x n) (shift_right_logical x (32 - n))`, is not recognised as a rotate.
