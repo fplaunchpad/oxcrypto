@@ -18,14 +18,8 @@ let[@zero_alloc] mat_add ~(initial_state : int32_u array)
     uset updated_state i (I.add (uget initial_state i) (uget updated_state i))
   done
 
-let[@zero_alloc] quarter_round_unchecked arr ia ib ic id =
+let[@inline] [@zero_alloc] quarter_round a b c d =
   let open I in
-  let open Int32_u_array in
-  let a = uget arr ia in
-  let b = uget arr ib in
-  let c = uget arr ic in
-  let d = uget arr id in
-
   let a = add a b in
   let d = rotl32 (logxor d a) 16 in
   let c = add c d in
@@ -34,29 +28,92 @@ let[@zero_alloc] quarter_round_unchecked arr ia ib ic id =
   let d = rotl32 (logxor d a) 8 in
   let c = add c d in
   let b = rotl32 (logxor b c) 7 in
+  #(a, b, c, d)
 
-  uset arr ia a;
-  uset arr ib b;
-  uset arr ic c;
-  uset arr id d
+let[@zero_alloc] quarter_round_arr arr ia ib ic id =
+  let open Int32_u_array in
+  let #(a, b, c, d) = quarter_round arr.%(ia) arr.%(ib) arr.%(ic) arr.%(id) in
+  arr.%(ia) <- a;
+  arr.%(ib) <- b;
+  arr.%(ic) <- c;
+  arr.%(id) <- d
 
-let[@zero_alloc] quarter_round arr ia ib ic id =
-  let n = Int32_u_array.len arr in
-  if
-    ia < 0 || ia >= n || ib < 0 || ib >= n || ic < 0 || ic >= n || id < 0
-    || id >= n
-  then invalid_arg "Scalar_unboxed.quarter_round: index out of bounds"
-  else quarter_round_unchecked arr ia ib ic id
-
-let[@zero_alloc] inner_block (state : int32_u array) : unit =
-  quarter_round_unchecked state 0 4 8 12;
-  quarter_round_unchecked state 1 5 9 13;
-  quarter_round_unchecked state 2 6 10 14;
-  quarter_round_unchecked state 3 7 11 15;
-  quarter_round_unchecked state 0 5 10 15;
-  quarter_round_unchecked state 1 6 11 12;
-  quarter_round_unchecked state 2 7 8 13;
-  quarter_round_unchecked state 3 4 9 14
+let[@zero_alloc] inner_block (s : int32_u array) : unit =
+  let open Int32_u_array in
+  let mutable x0 = uget s 0 in
+  let mutable x1 = uget s 1 in
+  let mutable x2 = uget s 2 in
+  let mutable x3 = uget s 3 in
+  let mutable x4 = uget s 4 in
+  let mutable x5 = uget s 5 in
+  let mutable x6 = uget s 6 in
+  let mutable x7 = uget s 7 in
+  let mutable x8 = uget s 8 in
+  let mutable x9 = uget s 9 in
+  let mutable x10 = uget s 10 in
+  let mutable x11 = uget s 11 in
+  let mutable x12 = uget s 12 in
+  let mutable x13 = uget s 13 in
+  let mutable x14 = uget s 14 in
+  let mutable x15 = uget s 15 in
+  for _ = 1 to 10 do
+    let #(a, b, c, d) = quarter_round x0 x4 x8 x12 in
+    x0 <- a;
+    x4 <- b;
+    x8 <- c;
+    x12 <- d;
+    let #(a, b, c, d) = quarter_round x1 x5 x9 x13 in
+    x1 <- a;
+    x5 <- b;
+    x9 <- c;
+    x13 <- d;
+    let #(a, b, c, d) = quarter_round x2 x6 x10 x14 in
+    x2 <- a;
+    x6 <- b;
+    x10 <- c;
+    x14 <- d;
+    let #(a, b, c, d) = quarter_round x3 x7 x11 x15 in
+    x3 <- a;
+    x7 <- b;
+    x11 <- c;
+    x15 <- d;
+    let #(a, b, c, d) = quarter_round x0 x5 x10 x15 in
+    x0 <- a;
+    x5 <- b;
+    x10 <- c;
+    x15 <- d;
+    let #(a, b, c, d) = quarter_round x1 x6 x11 x12 in
+    x1 <- a;
+    x6 <- b;
+    x11 <- c;
+    x12 <- d;
+    let #(a, b, c, d) = quarter_round x2 x7 x8 x13 in
+    x2 <- a;
+    x7 <- b;
+    x8 <- c;
+    x13 <- d;
+    let #(a, b, c, d) = quarter_round x3 x4 x9 x14 in
+    x3 <- a;
+    x4 <- b;
+    x9 <- c;
+    x14 <- d
+  done;
+  uset s 0 x0;
+  uset s 1 x1;
+  uset s 2 x2;
+  uset s 3 x3;
+  uset s 4 x4;
+  uset s 5 x5;
+  uset s 6 x6;
+  uset s 7 x7;
+  uset s 8 x8;
+  uset s 9 x9;
+  uset s 10 x10;
+  uset s 11 x11;
+  uset s 12 x12;
+  uset s 13 x13;
+  uset s 14 x14;
+  uset s 15 x15
 
 let[@zero_alloc] prepare_keystream ~counter ~final_state ~initial_state =
   let open Int32_u_array in
@@ -64,9 +121,7 @@ let[@zero_alloc] prepare_keystream ~counter ~final_state ~initial_state =
   uset final_state 12 counter;
   uset initial_state 12 counter;
 
-  for _ = 0 to 9 do
-    inner_block final_state
-  done;
+  inner_block final_state;
 
   mat_add ~initial_state ~updated_state:final_state
 

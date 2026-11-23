@@ -91,7 +91,7 @@ let test_quarter_round_scalar_unboxed () =
   let in_arr =
     [| v_unboxed "a_in"; v_unboxed "b_in"; v_unboxed "c_in"; v_unboxed "d_in" |]
   in
-  Chacha20.Scalar_unboxed.quarter_round in_arr 0 1 2 3;
+  Chacha20.Scalar_unboxed.quarter_round_arr in_arr 0 1 2 3;
   Alcotest.(check int32) "a" (v "a_out") (to_int32 in_arr.%(0));
   Alcotest.(check int32) "b" (v "b_out") (to_int32 in_arr.%(1));
   Alcotest.(check int32) "c" (v "c_out") (to_int32 in_arr.%(2));

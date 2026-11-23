@@ -1,4 +1,5 @@
-val quarter_round : int32_u array @ local -> int -> int -> int -> int -> unit
+val quarter_round_arr :
+  int32_u array @ local -> int -> int -> int -> int -> unit
 
 val encrypt :
   key:bytes ->
