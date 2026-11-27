@@ -1,4 +1,5 @@
 module I = Stdlib_upstream_compatible.Int32_u
+module L = Stdlib_upstream_compatible.Int64_u
 
 (* Helpers for unchecked little and big-endian 32-bit access and other bitwise operations *)
 
@@ -16,12 +17,13 @@ let[@inline] set32_le b i x =
 let[@inline] xor_word ciphertext plaintext i (k : int32_u) =
   set32_le ciphertext i (Int32.logxor (get32_le plaintext i) (I.to_int32 k))
 
-let[@zero_alloc] rotl32 (x : int32_u) n : int32_u =
-  let x = I.logor (I.shift_left x n) (I.shift_right_logical x (32 - n)) in
-  x
+let[@inline] [@zero_alloc] rotl32 (x : int64_u) n : int64_u =
+  L.logor (L.shift_left x n)
+    (* mask the high 32 bits which contain carries and garbage *)
+    (L.shift_right_logical (L.logand x #0xFFFFFFFFL) (32 - n))
 
 let[@inline] [@zero_alloc] quarter_round a b c d =
-  let open I in
+  let open L in
   let a = add a b in
   let d = rotl32 (logxor d a) 16 in
   let c = add c d in
@@ -34,30 +36,37 @@ let[@inline] [@zero_alloc] quarter_round a b c d =
 
 let[@zero_alloc] quarter_round_arr arr ia ib ic id =
   let open Int32_u_array in
-  let #(a, b, c, d) = quarter_round arr.%(ia) arr.%(ib) arr.%(ic) arr.%(id) in
-  arr.%(ia) <- a;
-  arr.%(ib) <- b;
-  arr.%(ic) <- c;
-  arr.%(id) <- d
+  let #(a, b, c, d) =
+    quarter_round
+      (L.of_int32_u arr.%(ia))
+      (L.of_int32_u arr.%(ib))
+      (L.of_int32_u arr.%(ic))
+      (L.of_int32_u arr.%(id))
+  in
+  arr.%(ia) <- L.to_int32_u a;
+  arr.%(ib) <- L.to_int32_u b;
+  arr.%(ic) <- L.to_int32_u c;
+  arr.%(id) <- L.to_int32_u d
 
 let[@inline always] [@zero_alloc] inner_block (initial_state : int32_u array) =
   let open Int32_u_array in
-  let mutable x0 = uget initial_state 0 in
-  let mutable x1 = uget initial_state 1 in
-  let mutable x2 = uget initial_state 2 in
-  let mutable x3 = uget initial_state 3 in
-  let mutable x4 = uget initial_state 4 in
-  let mutable x5 = uget initial_state 5 in
-  let mutable x6 = uget initial_state 6 in
-  let mutable x7 = uget initial_state 7 in
-  let mutable x8 = uget initial_state 8 in
-  let mutable x9 = uget initial_state 9 in
-  let mutable x10 = uget initial_state 10 in
-  let mutable x11 = uget initial_state 11 in
-  let mutable x12 = uget initial_state 12 in
-  let mutable x13 = uget initial_state 13 in
-  let mutable x14 = uget initial_state 14 in
-  let mutable x15 = uget initial_state 15 in
+  (* L.of_int32_u (uget ...) compiles to a single instruction on arm64, adding no overhead *)
+  let mutable x0 = L.of_int32_u (uget initial_state 0) in
+  let mutable x1 = L.of_int32_u (uget initial_state 1) in
+  let mutable x2 = L.of_int32_u (uget initial_state 2) in
+  let mutable x3 = L.of_int32_u (uget initial_state 3) in
+  let mutable x4 = L.of_int32_u (uget initial_state 4) in
+  let mutable x5 = L.of_int32_u (uget initial_state 5) in
+  let mutable x6 = L.of_int32_u (uget initial_state 6) in
+  let mutable x7 = L.of_int32_u (uget initial_state 7) in
+  let mutable x8 = L.of_int32_u (uget initial_state 8) in
+  let mutable x9 = L.of_int32_u (uget initial_state 9) in
+  let mutable x10 = L.of_int32_u (uget initial_state 10) in
+  let mutable x11 = L.of_int32_u (uget initial_state 11) in
+  let mutable x12 = L.of_int32_u (uget initial_state 12) in
+  let mutable x13 = L.of_int32_u (uget initial_state 13) in
+  let mutable x14 = L.of_int32_u (uget initial_state 14) in
+  let mutable x15 = L.of_int32_u (uget initial_state 15) in
   for _ = 1 to 10 do
     let #(a, b, c, d) = quarter_round x0 x4 x8 x12 in
     x0 <- a;
@@ -108,22 +117,22 @@ let[@inline always] chacha20_block ~(initial_state : int32_u array)
   let #(x0, x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11, x12, x13, x14, x15) =
     inner_block initial_state
   in
-  consume 0 (I.add x0 (uget initial_state 0));
-  consume 1 (I.add x1 (uget initial_state 1));
-  consume 2 (I.add x2 (uget initial_state 2));
-  consume 3 (I.add x3 (uget initial_state 3));
-  consume 4 (I.add x4 (uget initial_state 4));
-  consume 5 (I.add x5 (uget initial_state 5));
-  consume 6 (I.add x6 (uget initial_state 6));
-  consume 7 (I.add x7 (uget initial_state 7));
-  consume 8 (I.add x8 (uget initial_state 8));
-  consume 9 (I.add x9 (uget initial_state 9));
-  consume 10 (I.add x10 (uget initial_state 10));
-  consume 11 (I.add x11 (uget initial_state 11));
-  consume 12 (I.add x12 (uget initial_state 12));
-  consume 13 (I.add x13 (uget initial_state 13));
-  consume 14 (I.add x14 (uget initial_state 14));
-  consume 15 (I.add x15 (uget initial_state 15))
+  consume 0 (L.to_int32_u (L.add x0 (L.of_int32_u (uget initial_state 0))));
+  consume 1 (L.to_int32_u (L.add x1 (L.of_int32_u (uget initial_state 1))));
+  consume 2 (L.to_int32_u (L.add x2 (L.of_int32_u (uget initial_state 2))));
+  consume 3 (L.to_int32_u (L.add x3 (L.of_int32_u (uget initial_state 3))));
+  consume 4 (L.to_int32_u (L.add x4 (L.of_int32_u (uget initial_state 4))));
+  consume 5 (L.to_int32_u (L.add x5 (L.of_int32_u (uget initial_state 5))));
+  consume 6 (L.to_int32_u (L.add x6 (L.of_int32_u (uget initial_state 6))));
+  consume 7 (L.to_int32_u (L.add x7 (L.of_int32_u (uget initial_state 7))));
+  consume 8 (L.to_int32_u (L.add x8 (L.of_int32_u (uget initial_state 8))));
+  consume 9 (L.to_int32_u (L.add x9 (L.of_int32_u (uget initial_state 9))));
+  consume 10 (L.to_int32_u (L.add x10 (L.of_int32_u (uget initial_state 10))));
+  consume 11 (L.to_int32_u (L.add x11 (L.of_int32_u (uget initial_state 11))));
+  consume 12 (L.to_int32_u (L.add x12 (L.of_int32_u (uget initial_state 12))));
+  consume 13 (L.to_int32_u (L.add x13 (L.of_int32_u (uget initial_state 13))));
+  consume 14 (L.to_int32_u (L.add x14 (L.of_int32_u (uget initial_state 14))));
+  consume 15 (L.to_int32_u (L.add x15 (L.of_int32_u (uget initial_state 15))))
 
 let[@zero_alloc] encrypt ~key ~counter ~nonce ~plaintext ~ciphertext =
   let open Int32_u_array in
