@@ -48,74 +48,75 @@ let[@zero_alloc] quarter_round_arr arr ia ib ic id =
   arr.%(ic) <- L.to_int32_u c;
   arr.%(id) <- L.to_int32_u d
 
-let[@inline always] [@zero_alloc] inner_block (initial_state : int32_u array) =
+let[@inline always] [@zero_alloc] inner_block x0 x1 x2 x3 x4 x5 x6 x7 x8 x9 x10
+    x11 x12 x13 x14 x15 =
+  (* column rounds *)
+  let #(x0, x4, x8, x12) = quarter_round x0 x4 x8 x12 in
+  let #(x1, x5, x9, x13) = quarter_round x1 x5 x9 x13 in
+  let #(x2, x6, x10, x14) = quarter_round x2 x6 x10 x14 in
+  let #(x3, x7, x11, x15) = quarter_round x3 x7 x11 x15 in
+  (* diagonal rounds *)
+  let #(x0, x5, x10, x15) = quarter_round x0 x5 x10 x15 in
+  let #(x1, x6, x11, x12) = quarter_round x1 x6 x11 x12 in
+  let #(x2, x7, x8, x13) = quarter_round x2 x7 x8 x13 in
+  let #(x3, x4, x9, x14) = quarter_round x3 x4 x9 x14 in
+  #(x0, x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11, x12, x13, x14, x15)
+
+let[@inline always] [@zero_alloc] rounds (initial_state : int32_u array) =
   let open Int32_u_array in
-  (* L.of_int32_u (uget ...) compiles to a single instruction on arm64, adding no overhead *)
-  let mutable x0 = L.of_int32_u (uget initial_state 0) in
-  let mutable x1 = L.of_int32_u (uget initial_state 1) in
-  let mutable x2 = L.of_int32_u (uget initial_state 2) in
-  let mutable x3 = L.of_int32_u (uget initial_state 3) in
-  let mutable x4 = L.of_int32_u (uget initial_state 4) in
-  let mutable x5 = L.of_int32_u (uget initial_state 5) in
-  let mutable x6 = L.of_int32_u (uget initial_state 6) in
-  let mutable x7 = L.of_int32_u (uget initial_state 7) in
-  let mutable x8 = L.of_int32_u (uget initial_state 8) in
-  let mutable x9 = L.of_int32_u (uget initial_state 9) in
-  let mutable x10 = L.of_int32_u (uget initial_state 10) in
-  let mutable x11 = L.of_int32_u (uget initial_state 11) in
-  let mutable x12 = L.of_int32_u (uget initial_state 12) in
-  let mutable x13 = L.of_int32_u (uget initial_state 13) in
-  let mutable x14 = L.of_int32_u (uget initial_state 14) in
-  let mutable x15 = L.of_int32_u (uget initial_state 15) in
-  for _ = 1 to 10 do
-    let #(a, b, c, d) = quarter_round x0 x4 x8 x12 in
-    x0 <- a;
-    x4 <- b;
-    x8 <- c;
-    x12 <- d;
-    let #(a, b, c, d) = quarter_round x1 x5 x9 x13 in
-    x1 <- a;
-    x5 <- b;
-    x9 <- c;
-    x13 <- d;
-    let #(a, b, c, d) = quarter_round x2 x6 x10 x14 in
-    x2 <- a;
-    x6 <- b;
-    x10 <- c;
-    x14 <- d;
-    let #(a, b, c, d) = quarter_round x3 x7 x11 x15 in
-    x3 <- a;
-    x7 <- b;
-    x11 <- c;
-    x15 <- d;
-    let #(a, b, c, d) = quarter_round x0 x5 x10 x15 in
-    x0 <- a;
-    x5 <- b;
-    x10 <- c;
-    x15 <- d;
-    let #(a, b, c, d) = quarter_round x1 x6 x11 x12 in
-    x1 <- a;
-    x6 <- b;
-    x11 <- c;
-    x12 <- d;
-    let #(a, b, c, d) = quarter_round x2 x7 x8 x13 in
-    x2 <- a;
-    x7 <- b;
-    x8 <- c;
-    x13 <- d;
-    let #(a, b, c, d) = quarter_round x3 x4 x9 x14 in
-    x3 <- a;
-    x4 <- b;
-    x9 <- c;
-    x14 <- d
-  done;
+  let x0 = L.of_int32_u (uget initial_state 0) in
+  let x1 = L.of_int32_u (uget initial_state 1) in
+  let x2 = L.of_int32_u (uget initial_state 2) in
+  let x3 = L.of_int32_u (uget initial_state 3) in
+  let x4 = L.of_int32_u (uget initial_state 4) in
+  let x5 = L.of_int32_u (uget initial_state 5) in
+  let x6 = L.of_int32_u (uget initial_state 6) in
+  let x7 = L.of_int32_u (uget initial_state 7) in
+  let x8 = L.of_int32_u (uget initial_state 8) in
+  let x9 = L.of_int32_u (uget initial_state 9) in
+  let x10 = L.of_int32_u (uget initial_state 10) in
+  let x11 = L.of_int32_u (uget initial_state 11) in
+  let x12 = L.of_int32_u (uget initial_state 12) in
+  let x13 = L.of_int32_u (uget initial_state 13) in
+  let x14 = L.of_int32_u (uget initial_state 14) in
+  let x15 = L.of_int32_u (uget initial_state 15) in
+  let #(x0, x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11, x12, x13, x14, x15) =
+    inner_block x0 x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 x11 x12 x13 x14 x15
+  in
+  let #(x0, x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11, x12, x13, x14, x15) =
+    inner_block x0 x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 x11 x12 x13 x14 x15
+  in
+  let #(x0, x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11, x12, x13, x14, x15) =
+    inner_block x0 x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 x11 x12 x13 x14 x15
+  in
+  let #(x0, x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11, x12, x13, x14, x15) =
+    inner_block x0 x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 x11 x12 x13 x14 x15
+  in
+  let #(x0, x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11, x12, x13, x14, x15) =
+    inner_block x0 x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 x11 x12 x13 x14 x15
+  in
+  let #(x0, x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11, x12, x13, x14, x15) =
+    inner_block x0 x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 x11 x12 x13 x14 x15
+  in
+  let #(x0, x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11, x12, x13, x14, x15) =
+    inner_block x0 x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 x11 x12 x13 x14 x15
+  in
+  let #(x0, x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11, x12, x13, x14, x15) =
+    inner_block x0 x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 x11 x12 x13 x14 x15
+  in
+  let #(x0, x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11, x12, x13, x14, x15) =
+    inner_block x0 x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 x11 x12 x13 x14 x15
+  in
+  let #(x0, x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11, x12, x13, x14, x15) =
+    inner_block x0 x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 x11 x12 x13 x14 x15
+  in
   #(x0, x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11, x12, x13, x14, x15)
 
 let[@inline always] chacha20_block ~(initial_state : int32_u array)
     ~(consume : (int -> int32_u -> unit) @ local) : unit =
   let open Int32_u_array in
   let #(x0, x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11, x12, x13, x14, x15) =
-    inner_block initial_state
+    rounds initial_state
   in
   consume 0 (L.to_int32_u (L.add x0 (L.of_int32_u (uget initial_state 0))));
   consume 1 (L.to_int32_u (L.add x1 (L.of_int32_u (uget initial_state 1))));
