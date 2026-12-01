@@ -137,40 +137,33 @@ let[@inline always] chacha20_block ~(initial_state : int32_u array)
 
 let[@zero_alloc] encrypt ~key ~counter ~nonce ~plaintext ~ciphertext =
   let open Int32_u_array in
+  if Bytes.length key < 32 then
+    invalid_arg "Scalar_unboxed.encrypt: key is shorter than 32 bytes";
+  if Bytes.length nonce < 12 then
+    invalid_arg "Scalar_unboxed.encrypt: nonce is shorter than 12 bytes";
+
   let initial_state =
     stack_
       [|
+        #0x61707865l;
+        #0x3320646el;
+        #0x79622d32l;
+        #0x6b206574l;
+        I.of_int32 (get32_le key 0);
+        I.of_int32 (get32_le key 4);
+        I.of_int32 (get32_le key 8);
+        I.of_int32 (get32_le key 12);
+        I.of_int32 (get32_le key 16);
+        I.of_int32 (get32_le key 20);
+        I.of_int32 (get32_le key 24);
+        I.of_int32 (get32_le key 28);
+        (* block counter *)
         #0l;
-        #0l;
-        #0l;
-        #0l;
-        #0l;
-        #0l;
-        #0l;
-        #0l;
-        #0l;
-        #0l;
-        #0l;
-        #0l;
-        #0l;
-        #0l;
-        #0l;
-        #0l;
+        I.of_int32 (get32_le nonce 0);
+        I.of_int32 (get32_le nonce 4);
+        I.of_int32 (get32_le nonce 8);
       |]
   in
-  initial_state.%(0) <- #0x61707865l;
-  initial_state.%(1) <- #0x3320646el;
-  initial_state.%(2) <- #0x79622d32l;
-  initial_state.%(3) <- #0x6b206574l;
-
-  (* The compiler removes a box immediately followed by an unbox [of_int32] without any allocation. Verified from the emitted assembly on arm64 *)
-  for i = 0 to 7 do
-    initial_state.%(i + 4) <- I.of_int32 (Bytes.get_int32_le key (i * 4))
-  done;
-
-  for i = 0 to 2 do
-    initial_state.%(i + 13) <- I.of_int32 (Bytes.get_int32_le nonce (i * 4))
-  done;
 
   let len = Bytes.length plaintext in
   if Bytes.length ciphertext < len then
