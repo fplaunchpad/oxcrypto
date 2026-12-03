@@ -1,4 +1,8 @@
 (library
  (name chacha20)
  (libraries stdlib_upstream_compatible)
- (modules vanilla scalar_unboxed int32_u_array))
+ (modules vanilla scalar_unboxed int32_u_array rotate))
+
+(rule
+ (action
+  (copy rotate_generic.ml rotate.ml)))

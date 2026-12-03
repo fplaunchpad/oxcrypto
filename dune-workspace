@@ -1,0 +1,7 @@
+(lang dune 3.0)
+
+; Build in release mode by default.
+; The [@zero_alloc] checks on the quarter-round fail in the dev profile, which
+; passes -opaque and forbids inlining Rotate into the quarter-round.
+
+(profile release)

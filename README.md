@@ -27,8 +27,7 @@ Additionally, the tests and benchmarks need `libsodium` and `pkg-config`.
 ## Build & test
 
 ```sh
-dune build
-dune build --profile release # release build
+dune build # release profile by default (see dune-workspace)
 dune runtest # this runs all the tests, including the slow differential tests comparing the libsodium implementation
 ALCOTEST_QUICK_TESTS=true dune runtest # run only the fast tests
 ```

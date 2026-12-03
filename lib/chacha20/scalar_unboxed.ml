@@ -17,21 +17,16 @@ let[@inline] set32_le b i x =
 let[@inline] xor_word ciphertext plaintext i (k : int32_u) =
   set32_le ciphertext i (Int32.logxor (get32_le plaintext i) (I.to_int32 k))
 
-let[@inline] [@zero_alloc] rotl32 (x : int64_u) n : int64_u =
-  L.logor (L.shift_left x n)
-    (* mask the high 32 bits which contain carries and garbage *)
-    (L.shift_right_logical (L.logand x #0xFFFFFFFFL) (32 - n))
-
 let[@inline] [@zero_alloc] quarter_round a b c d =
   let open L in
   let a = add a b in
-  let d = rotl32 (logxor d a) 16 in
+  let d = Rotate.rotl32 (logxor d a) 16 in
   let c = add c d in
-  let b = rotl32 (logxor b c) 12 in
+  let b = Rotate.rotl32 (logxor b c) 12 in
   let a = add a b in
-  let d = rotl32 (logxor d a) 8 in
+  let d = Rotate.rotl32 (logxor d a) 8 in
   let c = add c d in
-  let b = rotl32 (logxor b c) 7 in
+  let b = Rotate.rotl32 (logxor b c) 7 in
   #(a, b, c, d)
 
 let[@zero_alloc] quarter_round_arr arr ia ib ic id =
