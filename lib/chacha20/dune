@@ -1,8 +1,19 @@
 (library
  (name chacha20)
  (libraries stdlib_upstream_compatible)
+ (foreign_stubs
+  (language c)
+  (names rorx_stubs))
  (modules vanilla scalar_unboxed int32_u_array rotate))
 
 (rule
+ (enabled_if
+  (= %{architecture} amd64))
+ (action
+  (copy rotate_amd64.ml rotate.ml)))
+
+(rule
+ (enabled_if
+  (<> %{architecture} amd64))
  (action
   (copy rotate_generic.ml rotate.ml)))
