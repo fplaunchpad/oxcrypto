@@ -6,6 +6,38 @@ OCaml's cryptographic ecosystem currently relies on high-performance implementat
 
 ---
 
+ChaCha20 encryption throughput in MB/s for a 64 B, 1 KB and 1 MB message.
+
+| Implementation | Written in | Notes |
+|---|---|---|
+| `vanilla` | plain OCaml | The baseline [RFC-8439](https://www.rfc-editor.org/info/rfc8439/) reference implementation without any OxCaml features |
+| `scalar_unboxed` | OxCaml | Optimised scalar version, using OxCaml features and other improvements |
+| `libsodium` | C library | SIMD (AVX2) on x86, plain scalar C on arm64 |
+| `mirage_crypto` | OCaml library, C stubs | The ChaCha20 core is scalar C, no SIMD (the reference state-of-the-art OCaml implementation) |
+| `cryptokit` | OCaml library, C stubs | The ChaCha20 core is scalar C, no SIMD |
+
+**Apple M1 (arm64)**
+
+| | 64 B | 1 KB | 1 MB |
+|---|---:|---:|---:|
+| `vanilla` | 25.5 | 25.4 | 25.5 |
+| **`scalar_unboxed`** | **350** | **367** | **368** |
+| `libsodium` | 469 | 520 | 526 |
+| `mirage_crypto` | 437 | 605 | 554 |
+| `cryptokit` | 226 | 468 | 446 |
+
+**Intel Xeon Gold 5120 (x86-64)**
+
+| | 64 B | 1 KB | 1 MB |
+|---|---:|---:|---:|
+| `vanilla` | 8.4 | 8.5 | - |
+| **`scalar_unboxed`** | **225** | **293** | **298** |
+| `libsodium` (AVX2) | 237 | 1345 | 1627 |
+| `mirage_crypto` | 135 | 252 | 190 |
+| `cryptokit` | 51 | 193 | 153 |
+
+---
+
 ## Setup
 
 Toolchain version: `oxcaml-compiler.5.4.0-ox9`
@@ -44,11 +76,11 @@ The bench reports are present in `reports/bench-<host>-<date>.txt`.
 
 ---
 
-# Notes
+## Notes
 
-## Gaps in OxCaml (`5.4.0+ox`)
+### Gaps in OxCaml (`5.4.0+ox`)
 
-### No rotate instruction for 32-bit integers
+#### No rotate instruction for 32-bit integers
 
 ChaCha20 does four 32-bit rotates in every quarter-round. Both arm64 (`ror`) and x86 (`rol`, `rorx`) have a single-instruction rotate, but OxCaml does not emit one for the usual idiom, `logor (shift_left x n) (shift_right_logical x (32 - n))`.
 
