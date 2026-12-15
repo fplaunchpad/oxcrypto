@@ -162,6 +162,8 @@ let () =
             (test_rfc_encryption Chacha20.Vanilla.encrypt);
           Alcotest.test_case "scalar_unboxed" `Quick
             (test_rfc_encryption Chacha20.Scalar_unboxed.encrypt);
+          Alcotest.test_case "simd" `Quick
+            (test_rfc_encryption Chacha20_simd.encrypt);
           Alcotest.test_case "libsodium ietf" `Quick test_libsodium_encryption;
         ] );
       ( "differential-test-with-libsodium-ietf",
@@ -172,8 +174,12 @@ let () =
           QCheck_alcotest.to_alcotest
             (test_differential_libsodium_ietf_encryption "scalar unboxed"
                Chacha20.Scalar_unboxed.encrypt);
+          QCheck_alcotest.to_alcotest
+            (test_differential_libsodium_ietf_encryption "simd"
+               Chacha20_simd.encrypt);
         ] );
       ("tail-lengths-vanilla", tail_length_cases Chacha20.Vanilla.encrypt);
       ( "tail-lengths-scalar-unboxed",
         tail_length_cases Chacha20.Scalar_unboxed.encrypt );
+      ("tail-lengths-simd", tail_length_cases Chacha20_simd.encrypt);
     ]

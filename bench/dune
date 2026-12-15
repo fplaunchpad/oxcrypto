@@ -25,6 +25,7 @@
   (:include link_flags.sexp))
  (libraries
   chacha20
+  chacha20_simd
   crypto_oracles
   mirage-crypto
   cryptokit

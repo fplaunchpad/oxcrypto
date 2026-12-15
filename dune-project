@@ -12,6 +12,7 @@
  (bug_reports "https://github.com/fplaunchpad/oxcaml-crypto-study/issues")
  (depends
   ocaml
+  (ocaml_simd (= :arch x86_64))
   (alcotest :with-test)
   (qcheck-core :with-test)
   (qcheck-alcotest :with-test)

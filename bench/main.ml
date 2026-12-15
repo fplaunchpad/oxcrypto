@@ -116,6 +116,7 @@ let tiers =
       prepare = direct_api Chacha20.Scalar_unboxed.encrypt;
       result = None;
     };
+    { name = "simd"; prepare = direct_api Chacha20_simd.encrypt; result = None };
     { name = "libsodium"; prepare = direct_api libsodium; result = None };
     allocating_api "libsodium_ctypes" libsodium_ctypes;
     allocating_api "mirage_crypto" mirage_crypto;

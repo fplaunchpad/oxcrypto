@@ -1,0 +1,11 @@
+; SIMD implementation using ocaml_simd (which only builds on amd64)
+
+(copy_files ../chacha20_simd.mli)
+
+(library
+ (name chacha20_simd)
+ (enabled_if
+  (= %{architecture} amd64))
+ (libraries stdlib_upstream_compatible ocaml_simd.sse)
+ (preprocess
+  (pps ocaml_simd.ppx)))

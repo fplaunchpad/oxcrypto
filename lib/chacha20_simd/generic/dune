@@ -1,0 +1,9 @@
+; Scalar fallback for architectures without ocaml_simd (non-amd64)
+
+(copy_files ../chacha20_simd.mli)
+
+(library
+ (name chacha20_simd)
+ (enabled_if
+  (<> %{architecture} amd64))
+ (libraries chacha20))

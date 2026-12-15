@@ -18,7 +18,7 @@ out="reports/bench-${host}-$(date +%Y-%m-%d-%H%M).txt"
 exe=_build/default/bench/main.exe
 
 # The tiers to run (from bench/main.ml).
-tiers=(vanilla scalar_unboxed libsodium libsodium_ctypes mirage_crypto cryptokit blit nop)
+tiers=(vanilla scalar_unboxed simd libsodium libsodium_ctypes mirage_crypto cryptokit blit nop)
 
 # The options for bench/main.exe (these are core_bench options, see -help).
 # The cycles column uses RDTSC and is hence enabled only on x86.

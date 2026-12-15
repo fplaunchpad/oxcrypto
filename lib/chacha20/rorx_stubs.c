@@ -1,6 +1,7 @@
-/* OCaml generates a function value for every external and that value stores the
-   address of this symbol (external ror). The linker needs the symbol defined,
-   although no call to the function is actually present in the compiled object.
+/* OCaml generates a function value for every external (defined in
+   rotate_amd64.ml) and that value stores the address of this symbol (external
+   ror). The linker needs the symbol defined, although no call to the function
+   is actually present in the compiled object.
  */
 
 #include <caml/mlvalues.h>
