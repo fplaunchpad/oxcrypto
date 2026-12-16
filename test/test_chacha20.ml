@@ -101,7 +101,7 @@ let test_quarter_round_scalar_unboxed () =
    The ciphertext buffer has [guard] extra bytes of 0xaa after the message, to catch a write past the end.
    Each test also checks that the plaintext is not changed. *)
 
-let tail_lengths = [ 0; 1; 3; 4; 63; 64; 65; 127 ]
+let tail_lengths = [ 0; 1; 3; 4; 63; 64; 65; 127; 128; 129; 191; 192; 193; 255 ]
 
 let test_tail_length encrypt len () =
   let open Harness.Testvector_file in
