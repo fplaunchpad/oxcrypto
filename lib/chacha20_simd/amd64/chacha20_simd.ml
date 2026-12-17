@@ -3,6 +3,8 @@ module I64 = Stdlib_upstream_compatible.Int64_u
 module I32x4 = Ocaml_simd_sse.Int32x4
 module I8x16 = Ocaml_simd_sse.Int8x16
 module I64x2 = Ocaml_simd_sse.Int64x2
+module I32x8 = Ocaml_simd_avx.Int32x8
+module I8x32 = Ocaml_simd_avx.Int8x32
 
 external get32u : bytes -> int -> int32 = "%caml_bytes_get32u"
 
@@ -10,50 +12,51 @@ external get32u : bytes -> int -> int32 = "%caml_bytes_get32u"
 rotl16, rotl8, rotl12 and rotl7 are the required rotates for the ChaCha20 quarter round (https://www.rfc-editor.org/info/rfc8439/#section-2.1). *)
 
 (* I8x16.shuffle is the intrinsic for pshufb (https://intel.github.io/SDM/instruction/PSHUFB.html) *)
-let[@inline always] shuffle_bytes (x : I32x4.t) (pattern : I32x4.t) : I32x4.t =
+let[@inline always] shuffle_bytes_128 (x : I32x4.t) (pattern : I32x4.t) :
+    I32x4.t =
   I32x4.of_int8x16_bits
     (I8x16.shuffle
        ~pattern:(I8x16.of_int32x4_bits pattern)
        (I8x16.of_int32x4_bits x))
 
-let[@inline always] rotl16 x =
+let[@inline always] rotl16_128 x =
   (* #0x01000302l performs a rotl16 from the original #0x03020100l index representation of [x] *)
-  shuffle_bytes x
+  shuffle_bytes_128 x
     (I32x4.const #0x01000302l #0x05040706l #0x09080B0Al #0x0D0C0F0El)
 
-let[@inline always] rotl8 x =
+let[@inline always] rotl8_128 x =
   (* #0x02010003l performs a rotl8 from the original #0x03020100l index representation of [x] *)
-  shuffle_bytes x
+  shuffle_bytes_128 x
     (I32x4.const #0x02010003l #0x06050407l #0x0A09080Bl #0x0E0D0C0Fl)
 
-let[@inline always] rotl12 x =
+let[@inline always] rotl12_128 x =
   I32x4.( lor )
     (I32x4.shifti_left_logical #12L x)
     (I32x4.shifti_right_logical #20L x)
 
-let[@inline always] rotl7 x =
+let[@inline always] rotl7_128 x =
   I32x4.( lor )
     (I32x4.shifti_left_logical #7L x)
     (I32x4.shifti_right_logical #25L x)
 
 (* The 4x4 ChaCha20 state is held as four rows [a], [b], [c], [d] of four 32-bit words. A column round operation proceeds on all 4 columns at once. *)
-let[@inline always] [@zero_alloc] column_quarter_round a b c d =
+let[@inline always] [@zero_alloc] column_quarter_round_128 a b c d =
   let a = I32x4.add a b in
-  let d = rotl16 (I32x4.( lxor ) d a) in
+  let d = rotl16_128 (I32x4.( lxor ) d a) in
   let c = I32x4.add c d in
-  let b = rotl12 (I32x4.( lxor ) b c) in
+  let b = rotl12_128 (I32x4.( lxor ) b c) in
   let a = I32x4.add a b in
-  let d = rotl8 (I32x4.( lxor ) d a) in
+  let d = rotl8_128 (I32x4.( lxor ) d a) in
   let c = I32x4.add c d in
-  let b = rotl7 (I32x4.( lxor ) b c) in
+  let b = rotl7_128 (I32x4.( lxor ) b c) in
   #(a, b, c, d)
 
 (* The diagonal round is the column round after rotating the lanes of row [b] by one, row [c] by two and row [d] by three. 
   I32x4.shuffle is the intrinsic for _mm_shuffle_ps (https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm_shuffle_ps&ig_expand=6047).
   [%shuffle i0, i1, i2, i3] is a ppx to generate the 8-bit immediate shuffle mask. *)
-let[@inline always] lane_rot1 x = I32x4.shuffle [%shuffle 1, 2, 3, 0] x x
-let[@inline always] lane_rot2 x = I32x4.shuffle [%shuffle 2, 3, 0, 1] x x
-let[@inline always] lane_rot3 x = I32x4.shuffle [%shuffle 3, 0, 1, 2] x x
+let[@inline always] lane_rot1_128 x = I32x4.shuffle [%shuffle 1, 2, 3, 0] x x
+let[@inline always] lane_rot2_128 x = I32x4.shuffle [%shuffle 2, 3, 0, 1] x x
+let[@inline always] lane_rot3_128 x = I32x4.shuffle [%shuffle 3, 0, 1, 2] x x
 
 (* Runs the 20 rounds on the state [a0 b0 c0 d0] and adds the state back. *)
 let[@inline always] [@zero_alloc] rounds (a0 : I32x4.t) (b0 : I32x4.t)
@@ -63,56 +66,88 @@ let[@inline always] [@zero_alloc] rounds (a0 : I32x4.t) (b0 : I32x4.t)
   let mutable c = c0 in
   let mutable d = d0 in
   for _ = 1 to 10 do
-    let #(a1, b1, c1, d1) = column_quarter_round a b c d in
+    let #(a1, b1, c1, d1) = column_quarter_round_128 a b c d in
     let #(a2, b2, c2, d2) =
-      column_quarter_round a1 (lane_rot1 b1) (lane_rot2 c1) (lane_rot3 d1)
+      column_quarter_round_128 a1 (lane_rot1_128 b1) (lane_rot2_128 c1)
+        (lane_rot3_128 d1)
     in
     a <- a2;
     (* inverting the lane rotation *)
-    b <- lane_rot3 b2;
-    c <- lane_rot2 c2;
-    d <- lane_rot1 d2
+    b <- lane_rot3_128 b2;
+    c <- lane_rot2_128 c2;
+    d <- lane_rot1_128 d2
   done;
   #(I32x4.add a a0, I32x4.add b b0, I32x4.add c c0, I32x4.add d d0)
 
-(* Interleaving rounds for two blocks for ILP. 
+(* Operations for AVX2 256-bit vectors holding two blocks. *)
+let[@inline always] shuffle_bytes_256 (x : I32x8.t) (pattern : I32x8.t) :
+    I32x8.t =
+  I32x8.of_int8x32_bits
+    (I8x32.shuffle_lanes
+       ~pattern:(I8x32.of_int32x8_bits pattern)
+       (I8x32.of_int32x8_bits x))
+
+let[@inline always] rotl16_256 x =
+  shuffle_bytes_256 x
+    (I32x8.const #0x01000302l #0x05040706l #0x09080B0Al #0x0D0C0F0El
+       #0x01000302l #0x05040706l #0x09080B0Al #0x0D0C0F0El)
+
+let[@inline always] rotl8_256 x =
+  shuffle_bytes_256 x
+    (I32x8.const #0x02010003l #0x06050407l #0x0A09080Bl #0x0E0D0C0Fl
+       #0x02010003l #0x06050407l #0x0A09080Bl #0x0E0D0C0Fl)
+
+let[@inline always] rotl12_256 x =
+  I32x8.( lor )
+    (I32x8.shifti_left_logical #12L x)
+    (I32x8.shifti_right_logical #20L x)
+
+let[@inline always] rotl7_256 x =
+  I32x8.( lor )
+    (I32x8.shifti_left_logical #7L x)
+    (I32x8.shifti_right_logical #25L x)
+
+let[@inline always] [@zero_alloc] column_quarter_round_256 a b c d =
+  let a = I32x8.add a b in
+  let d = rotl16_256 (I32x8.( lxor ) d a) in
+  let c = I32x8.add c d in
+  let b = rotl12_256 (I32x8.( lxor ) b c) in
+  let a = I32x8.add a b in
+  let d = rotl8_256 (I32x8.( lxor ) d a) in
+  let c = I32x8.add c d in
+  let b = rotl7_256 (I32x8.( lxor ) b c) in
+  #(a, b, c, d)
+
+let[@inline always] lane_rot1_256 x =
+  I32x8.permute_lanes [%permute 1, 2, 3, 0] x
+
+let[@inline always] lane_rot2_256 x =
+  I32x8.permute_lanes [%permute 2, 3, 0, 1] x
+
+let[@inline always] lane_rot3_256 x =
+  I32x8.permute_lanes [%permute 3, 0, 1, 2] x
+
+(* Run 20 rounds on two blocks in 256-bit vectors. 
 Rows [a0], [b0] and [c0] are shared and the block counters held in [d0] and [d1] differ. *)
-let[@inline always] [@zero_alloc] two_block_rounds (a : I32x4.t) (b : I32x4.t)
-    (c : I32x4.t) (d0 : I32x4.t) (d1 : I32x4.t) =
-  let mutable ax = a in
-  let mutable bx = b in
-  let mutable cx = c in
-  let mutable dx = d0 in
-  let mutable ay = a in
-  let mutable by = b in
-  let mutable cy = c in
-  let mutable dy = d1 in
+let[@inline always] [@zero_alloc] two_block_rounds (a0 : I32x8.t) (b0 : I32x8.t)
+    (c0 : I32x8.t) (d0 : I32x8.t) =
+  let mutable a = a0 in
+  let mutable b = b0 in
+  let mutable c = c0 in
+  let mutable d = d0 in
   for _ = 1 to 10 do
-    let #(ax1, bx1, cx1, dx1) = column_quarter_round ax bx cx dx in
-    let #(ay1, by1, cy1, dy1) = column_quarter_round ay by cy dy in
-    let #(ax2, bx2, cx2, dx2) =
-      column_quarter_round ax1 (lane_rot1 bx1) (lane_rot2 cx1) (lane_rot3 dx1)
+    let #(a1, b1, c1, d1) = column_quarter_round_256 a b c d in
+    let #(a2, b2, c2, d2) =
+      column_quarter_round_256 a1 (lane_rot1_256 b1) (lane_rot2_256 c1)
+        (lane_rot3_256 d1)
     in
-    let #(ay2, by2, cy2, dy2) =
-      column_quarter_round ay1 (lane_rot1 by1) (lane_rot2 cy1) (lane_rot3 dy1)
-    in
-    ax <- ax2;
-    bx <- lane_rot3 bx2;
-    cx <- lane_rot2 cx2;
-    dx <- lane_rot1 dx2;
-    ay <- ay2;
-    by <- lane_rot3 by2;
-    cy <- lane_rot2 cy2;
-    dy <- lane_rot1 dy2
+    a <- a2;
+    (* inverting the lane rotation *)
+    b <- lane_rot3_256 b2;
+    c <- lane_rot2_256 c2;
+    d <- lane_rot1_256 d2
   done;
-  #( I32x4.add ax a,
-     I32x4.add bx b,
-     I32x4.add cx c,
-     I32x4.add dx d0,
-     I32x4.add ay a,
-     I32x4.add by b,
-     I32x4.add cy c,
-     I32x4.add dy d1 )
+  #(I32x8.add a a0, I32x8.add b b0, I32x8.add c c0, I32x8.add d d0)
 
 let[@inline] [@zero_alloc] xor_tail_keystream_message ~(plaintext : bytes)
     ~(ciphertext : bytes) ~(len : int) (off : int) (k : I32x4.t) =
@@ -148,10 +183,12 @@ let[@zero_alloc] encrypt ~key ~counter ~nonce ~plaintext ~ciphertext =
     invalid_arg "Chacha20_simd.encrypt: ciphertext is shorter than plaintext";
 
   (* rows of the initial state (https://www.rfc-editor.org/info/rfc8439/#section-2.3) *)
-  let a0 = I32x4.const #0x61707865l #0x3320646el #0x79622d32l #0x6b206574l in
-  let b0 = I32x4.Bytes.unsafe_get key ~byte:0 in
-  let c0 = I32x4.Bytes.unsafe_get key ~byte:16 in
-  let d0 =
+  let a0_128 =
+    I32x4.const #0x61707865l #0x3320646el #0x79622d32l #0x6b206574l
+  in
+  let b0_128 = I32x4.Bytes.unsafe_get key ~byte:0 in
+  let c0_128 = I32x4.Bytes.unsafe_get key ~byte:16 in
+  let d_initctr_128 =
     I32x4.set (I32.of_int32 counter)
       (I32.of_int32 (get32u nonce 0))
       (I32.of_int32 (get32u nonce 4))
@@ -161,39 +198,53 @@ let[@zero_alloc] encrypt ~key ~counter ~nonce ~plaintext ~ciphertext =
 
   let const_blkctr_incr_2 = I32x4.const #2l #0l #0l #0l in
 
-  let mutable d = d0 in
+  let mutable d0_128 = d_initctr_128 in
   let full_blocks = len / 64 in
   let block_pairs = full_blocks / 2 in
 
+  (* rows of the initial state of 2 blocks in 256-bit vectors *)
+  let a0_256 = I32x8.set_lanes a0_128 a0_128 in
+  let b0_256 = I32x8.set_lanes b0_128 b0_128 in
+  let c0_256 = I32x8.set_lanes c0_128 c0_128 in
+
   for j = 0 to block_pairs - 1 do
-    let #(ka0, kb0, kc0, kd0, ka1, kb1, kc1, kd1) =
-      two_block_rounds a0 b0 c0 d (I32x4.add d const_blkctr_incr_1)
+    let d0_256 =
+      I32x8.set_lanes d0_128 (I32x4.add d0_128 const_blkctr_incr_1)
     in
-    d <- I32x4.add d const_blkctr_incr_2;
+    let #(ka, kb, kc, kd) = two_block_rounds a0_256 b0_256 c0_256 d0_256 in
+    d0_128 <- I32x4.add d0_128 const_blkctr_incr_2;
+
+    (* regrouping the keystream into [a0 b0], [c0 d0], [a1 b1], [c1 d1] *)
+    let ka_hi = I32x8.extract_lane ~idx:#1L ka in
+    let kb_hi = I32x8.extract_lane ~idx:#1L kb in
+    let kc_hi = I32x8.extract_lane ~idx:#1L kc in
+    let kd_hi = I32x8.extract_lane ~idx:#1L kd in
+    let block0_ab = I32x8.insert_lane ~idx:#1L ka (I32x8.extract_lane0 kb) in
+    let block0_cd = I32x8.insert_lane ~idx:#1L kc (I32x8.extract_lane0 kd) in
+    let block1_ab = I32x8.set_lanes ka_hi kb_hi in
+    let block1_cd = I32x8.set_lanes kc_hi kd_hi in
 
     let off = j * 128 in
-    I32x4.Bytes.unsafe_set ciphertext ~byte:off
-      (I32x4.( lxor ) (I32x4.Bytes.unsafe_get plaintext ~byte:off) ka0);
-    I32x4.Bytes.unsafe_set ciphertext ~byte:(off + 16)
-      (I32x4.( lxor ) (I32x4.Bytes.unsafe_get plaintext ~byte:(off + 16)) kb0);
-    I32x4.Bytes.unsafe_set ciphertext ~byte:(off + 32)
-      (I32x4.( lxor ) (I32x4.Bytes.unsafe_get plaintext ~byte:(off + 32)) kc0);
-    I32x4.Bytes.unsafe_set ciphertext ~byte:(off + 48)
-      (I32x4.( lxor ) (I32x4.Bytes.unsafe_get plaintext ~byte:(off + 48)) kd0);
-    I32x4.Bytes.unsafe_set ciphertext ~byte:(off + 64)
-      (I32x4.( lxor ) (I32x4.Bytes.unsafe_get plaintext ~byte:(off + 64)) ka1);
-    I32x4.Bytes.unsafe_set ciphertext ~byte:(off + 80)
-      (I32x4.( lxor ) (I32x4.Bytes.unsafe_get plaintext ~byte:(off + 80)) kb1);
-    I32x4.Bytes.unsafe_set ciphertext ~byte:(off + 96)
-      (I32x4.( lxor ) (I32x4.Bytes.unsafe_get plaintext ~byte:(off + 96)) kc1);
-    I32x4.Bytes.unsafe_set ciphertext ~byte:(off + 112)
-      (I32x4.( lxor ) (I32x4.Bytes.unsafe_get plaintext ~byte:(off + 112)) kd1)
+    I32x8.Bytes.unsafe_set ciphertext ~byte:off
+      (I32x8.( lxor ) (I32x8.Bytes.unsafe_get plaintext ~byte:off) block0_ab);
+    I32x8.Bytes.unsafe_set ciphertext ~byte:(off + 32)
+      (I32x8.( lxor )
+         (I32x8.Bytes.unsafe_get plaintext ~byte:(off + 32))
+         block0_cd);
+    I32x8.Bytes.unsafe_set ciphertext ~byte:(off + 64)
+      (I32x8.( lxor )
+         (I32x8.Bytes.unsafe_get plaintext ~byte:(off + 64))
+         block1_ab);
+    I32x8.Bytes.unsafe_set ciphertext ~byte:(off + 96)
+      (I32x8.( lxor )
+         (I32x8.Bytes.unsafe_get plaintext ~byte:(off + 96))
+         block1_cd)
   done;
 
-  (* remaining full block for odd number of total blocks *)
+  (* remaining full block (of 4 byte rows) for odd number of total blocks *)
   for j = block_pairs * 2 to full_blocks - 1 do
-    let #(ka, kb, kc, kd) = rounds a0 b0 c0 d in
-    d <- I32x4.add d const_blkctr_incr_1;
+    let #(ka, kb, kc, kd) = rounds a0_128 b0_128 c0_128 d0_128 in
+    d0_128 <- I32x4.add d0_128 const_blkctr_incr_1;
     let off = j * 64 in
     I32x4.Bytes.unsafe_set ciphertext ~byte:off
       (I32x4.( lxor ) (I32x4.Bytes.unsafe_get plaintext ~byte:off) ka);
@@ -207,7 +258,7 @@ let[@zero_alloc] encrypt ~key ~counter ~nonce ~plaintext ~ciphertext =
 
   (* remaining portion of the plaintext *)
   if len mod 64 <> 0 then (
-    let #(ka, kb, kc, kd) = rounds a0 b0 c0 d in
+    let #(ka, kb, kc, kd) = rounds a0_128 b0_128 c0_128 d0_128 in
     let off = full_blocks * 64 in
     xor_tail_keystream_message ~plaintext ~ciphertext ~len off ka;
     xor_tail_keystream_message ~plaintext ~ciphertext ~len (off + 16) kb;

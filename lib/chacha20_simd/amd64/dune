@@ -6,6 +6,6 @@
  (name chacha20_simd)
  (enabled_if
   (= %{architecture} amd64))
- (libraries stdlib_upstream_compatible ocaml_simd.sse)
+ (libraries stdlib_upstream_compatible ocaml_simd.sse ocaml_simd.avx)
  (preprocess
   (pps ocaml_simd.ppx)))
