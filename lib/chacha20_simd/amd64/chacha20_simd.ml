@@ -149,7 +149,75 @@ let[@inline always] [@zero_alloc] two_block_rounds (a0 : I32x8.t) (b0 : I32x8.t)
   done;
   #(I32x8.add a a0, I32x8.add b b0, I32x8.add c c0, I32x8.add d d0)
 
-let[@inline] [@zero_alloc] xor_tail_keystream_message ~(plaintext : bytes)
+(* Run 20 rounds on four blocks as two independent two-block states for ILP that share the rows [a0], [b0] and [c0] with block counters [d0] and [d1]. *)
+let[@inline always] [@zero_alloc] four_block_rounds (a0 : I32x8.t)
+    (b0 : I32x8.t) (c0 : I32x8.t) (d0 : I32x8.t) (d1 : I32x8.t) =
+  let mutable ax = a0 in
+  let mutable bx = b0 in
+  let mutable cx = c0 in
+  let mutable dx = d0 in
+  let mutable ay = a0 in
+  let mutable by = b0 in
+  let mutable cy = c0 in
+  let mutable dy = d1 in
+  for _ = 1 to 10 do
+    let #(ax1, bx1, cx1, dx1) = column_quarter_round_256 ax bx cx dx in
+    let #(ay1, by1, cy1, dy1) = column_quarter_round_256 ay by cy dy in
+    let #(ax2, bx2, cx2, dx2) =
+      column_quarter_round_256 ax1 (lane_rot1_256 bx1) (lane_rot2_256 cx1)
+        (lane_rot3_256 dx1)
+    in
+    let #(ay2, by2, cy2, dy2) =
+      column_quarter_round_256 ay1 (lane_rot1_256 by1) (lane_rot2_256 cy1)
+        (lane_rot3_256 dy1)
+    in
+    ax <- ax2;
+    bx <- lane_rot3_256 bx2;
+    cx <- lane_rot2_256 cx2;
+    dx <- lane_rot1_256 dx2;
+    ay <- ay2;
+    by <- lane_rot3_256 by2;
+    cy <- lane_rot2_256 cy2;
+    dy <- lane_rot1_256 dy2
+  done;
+  #( I32x8.add ax a0,
+     I32x8.add bx b0,
+     I32x8.add cx c0,
+     I32x8.add dx d0,
+     I32x8.add ay a0,
+     I32x8.add by b0,
+     I32x8.add cy c0,
+     I32x8.add dy d1 )
+
+let[@inline always] [@zero_alloc] xor_two_blocks ~(plaintext : bytes)
+    ~(ciphertext : bytes) (off : int) (ka : I32x8.t) (kb : I32x8.t)
+    (kc : I32x8.t) (kd : I32x8.t) =
+  (* regrouping the keystream blocks from [a0 a1], [b0 b1], [c0 c1], [d0 d1] to [a0 b0], [c0 d0], [a1 b1], [c1 d1] *)
+  let ka_hi = I32x8.extract_lane ~idx:#1L ka in
+  let kb_hi = I32x8.extract_lane ~idx:#1L kb in
+  let kc_hi = I32x8.extract_lane ~idx:#1L kc in
+  let kd_hi = I32x8.extract_lane ~idx:#1L kd in
+  let block0_ab = I32x8.insert_lane ~idx:#1L ka (I32x8.extract_lane0 kb) in
+  let block0_cd = I32x8.insert_lane ~idx:#1L kc (I32x8.extract_lane0 kd) in
+  let block1_ab = I32x8.set_lanes ka_hi kb_hi in
+  let block1_cd = I32x8.set_lanes kc_hi kd_hi in
+
+  I32x8.Bytes.unsafe_set ciphertext ~byte:off
+    (I32x8.( lxor ) (I32x8.Bytes.unsafe_get plaintext ~byte:off) block0_ab);
+  I32x8.Bytes.unsafe_set ciphertext ~byte:(off + 32)
+    (I32x8.( lxor )
+       (I32x8.Bytes.unsafe_get plaintext ~byte:(off + 32))
+       block0_cd);
+  I32x8.Bytes.unsafe_set ciphertext ~byte:(off + 64)
+    (I32x8.( lxor )
+       (I32x8.Bytes.unsafe_get plaintext ~byte:(off + 64))
+       block1_ab);
+  I32x8.Bytes.unsafe_set ciphertext ~byte:(off + 96)
+    (I32x8.( lxor )
+       (I32x8.Bytes.unsafe_get plaintext ~byte:(off + 96))
+       block1_cd)
+
+let[@inline] [@zero_alloc] xor_tail_bytes ~(plaintext : bytes)
     ~(ciphertext : bytes) ~(len : int) (off : int) (k : I32x4.t) =
   if off + 16 <= len then
     I32x4.Bytes.unsafe_set ciphertext ~byte:off
@@ -197,9 +265,13 @@ let[@zero_alloc] encrypt ~key ~counter ~nonce ~plaintext ~ciphertext =
   let const_blkctr_incr_1 = I32x4.const #1l #0l #0l #0l in
 
   let const_blkctr_incr_2 = I32x4.const #2l #0l #0l #0l in
+  let const_blkctr_incr_4 = I32x4.const #4l #0l #0l #0l in
+  (* the counters of blocks 2 and 3 of a quad are those of blocks 0 and 1, + 2 *)
+  let const_blkctr_quad_incr_2 = I32x8.const #2l #0l #0l #0l #2l #0l #0l #0l in
 
   let mutable d0_128 = d_initctr_128 in
   let full_blocks = len / 64 in
+  let block_quads = full_blocks / 4 in
   let block_pairs = full_blocks / 2 in
 
   (* rows of the initial state of 2 blocks in 256-bit vectors *)
@@ -207,38 +279,31 @@ let[@zero_alloc] encrypt ~key ~counter ~nonce ~plaintext ~ciphertext =
   let b0_256 = I32x8.set_lanes b0_128 b0_128 in
   let c0_256 = I32x8.set_lanes c0_128 c0_128 in
 
-  for j = 0 to block_pairs - 1 do
+  (* four blocks per iteration with two pairs in two independent 256-bit states *)
+  for j = 0 to block_quads - 1 do
+    let d0_256 =
+      I32x8.set_lanes d0_128 (I32x4.add d0_128 const_blkctr_incr_1)
+    in
+    let d1_256 = I32x8.add d0_256 const_blkctr_quad_incr_2 in
+    let #(ka0, kb0, kc0, kd0, ka1, kb1, kc1, kd1) =
+      four_block_rounds a0_256 b0_256 c0_256 d0_256 d1_256
+    in
+    d0_128 <- I32x4.add d0_128 const_blkctr_incr_4;
+
+    let off = j * 256 in
+    xor_two_blocks ~plaintext ~ciphertext off ka0 kb0 kc0 kd0;
+    xor_two_blocks ~plaintext ~ciphertext (off + 128) ka1 kb1 kc1 kd1
+  done;
+
+  (* remaining pair if the number of full blocks is not a multiple of four *)
+  for j = block_quads * 2 to block_pairs - 1 do
     let d0_256 =
       I32x8.set_lanes d0_128 (I32x4.add d0_128 const_blkctr_incr_1)
     in
     let #(ka, kb, kc, kd) = two_block_rounds a0_256 b0_256 c0_256 d0_256 in
     d0_128 <- I32x4.add d0_128 const_blkctr_incr_2;
 
-    (* regrouping the keystream into [a0 b0], [c0 d0], [a1 b1], [c1 d1] *)
-    let ka_hi = I32x8.extract_lane ~idx:#1L ka in
-    let kb_hi = I32x8.extract_lane ~idx:#1L kb in
-    let kc_hi = I32x8.extract_lane ~idx:#1L kc in
-    let kd_hi = I32x8.extract_lane ~idx:#1L kd in
-    let block0_ab = I32x8.insert_lane ~idx:#1L ka (I32x8.extract_lane0 kb) in
-    let block0_cd = I32x8.insert_lane ~idx:#1L kc (I32x8.extract_lane0 kd) in
-    let block1_ab = I32x8.set_lanes ka_hi kb_hi in
-    let block1_cd = I32x8.set_lanes kc_hi kd_hi in
-
-    let off = j * 128 in
-    I32x8.Bytes.unsafe_set ciphertext ~byte:off
-      (I32x8.( lxor ) (I32x8.Bytes.unsafe_get plaintext ~byte:off) block0_ab);
-    I32x8.Bytes.unsafe_set ciphertext ~byte:(off + 32)
-      (I32x8.( lxor )
-         (I32x8.Bytes.unsafe_get plaintext ~byte:(off + 32))
-         block0_cd);
-    I32x8.Bytes.unsafe_set ciphertext ~byte:(off + 64)
-      (I32x8.( lxor )
-         (I32x8.Bytes.unsafe_get plaintext ~byte:(off + 64))
-         block1_ab);
-    I32x8.Bytes.unsafe_set ciphertext ~byte:(off + 96)
-      (I32x8.( lxor )
-         (I32x8.Bytes.unsafe_get plaintext ~byte:(off + 96))
-         block1_cd)
+    xor_two_blocks ~plaintext ~ciphertext (j * 128) ka kb kc kd
   done;
 
   (* remaining full block (of 4 byte rows) for odd number of total blocks *)
@@ -260,7 +325,7 @@ let[@zero_alloc] encrypt ~key ~counter ~nonce ~plaintext ~ciphertext =
   if len mod 64 <> 0 then (
     let #(ka, kb, kc, kd) = rounds a0_128 b0_128 c0_128 d0_128 in
     let off = full_blocks * 64 in
-    xor_tail_keystream_message ~plaintext ~ciphertext ~len off ka;
-    xor_tail_keystream_message ~plaintext ~ciphertext ~len (off + 16) kb;
-    xor_tail_keystream_message ~plaintext ~ciphertext ~len (off + 32) kc;
-    xor_tail_keystream_message ~plaintext ~ciphertext ~len (off + 48) kd)
+    xor_tail_bytes ~plaintext ~ciphertext ~len off ka;
+    xor_tail_bytes ~plaintext ~ciphertext ~len (off + 16) kb;
+    xor_tail_bytes ~plaintext ~ciphertext ~len (off + 32) kc;
+    xor_tail_bytes ~plaintext ~ciphertext ~len (off + 48) kd)
