@@ -127,6 +127,16 @@ let tail_lengths =
     448;
     449;
     511;
+    512;
+    575;
+    576;
+    639;
+    640;
+    703;
+    704;
+    767;
+    768;
+    769;
   ]
 
 let test_tail_length encrypt len () =

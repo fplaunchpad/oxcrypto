@@ -189,6 +189,63 @@ let[@inline always] [@zero_alloc] four_block_rounds (a0 : I32x8.t)
      I32x8.add cy c0,
      I32x8.add dy d1 )
 
+(* Run 20 rounds on six blocks as three independent two-block states that share the rows [a0], [b0] and [c0] with block counters [d0], [d1] and [d2]. *)
+let[@inline always] [@zero_alloc] six_block_rounds (a0 : I32x8.t) (b0 : I32x8.t)
+    (c0 : I32x8.t) (d0 : I32x8.t) (d1 : I32x8.t) (d2 : I32x8.t) =
+  let mutable ax = a0 in
+  let mutable bx = b0 in
+  let mutable cx = c0 in
+  let mutable dx = d0 in
+  let mutable ay = a0 in
+  let mutable by = b0 in
+  let mutable cy = c0 in
+  let mutable dy = d1 in
+  let mutable az = a0 in
+  let mutable bz = b0 in
+  let mutable cz = c0 in
+  let mutable dz = d2 in
+  for _ = 1 to 10 do
+    let #(ax1, bx1, cx1, dx1) = column_quarter_round_256 ax bx cx dx in
+    let #(ay1, by1, cy1, dy1) = column_quarter_round_256 ay by cy dy in
+    let #(az1, bz1, cz1, dz1) = column_quarter_round_256 az bz cz dz in
+    let #(ax2, bx2, cx2, dx2) =
+      column_quarter_round_256 ax1 (lane_rot1_256 bx1) (lane_rot2_256 cx1)
+        (lane_rot3_256 dx1)
+    in
+    let #(ay2, by2, cy2, dy2) =
+      column_quarter_round_256 ay1 (lane_rot1_256 by1) (lane_rot2_256 cy1)
+        (lane_rot3_256 dy1)
+    in
+    let #(az2, bz2, cz2, dz2) =
+      column_quarter_round_256 az1 (lane_rot1_256 bz1) (lane_rot2_256 cz1)
+        (lane_rot3_256 dz1)
+    in
+    ax <- ax2;
+    bx <- lane_rot3_256 bx2;
+    cx <- lane_rot2_256 cx2;
+    dx <- lane_rot1_256 dx2;
+    ay <- ay2;
+    by <- lane_rot3_256 by2;
+    cy <- lane_rot2_256 cy2;
+    dy <- lane_rot1_256 dy2;
+    az <- az2;
+    bz <- lane_rot3_256 bz2;
+    cz <- lane_rot2_256 cz2;
+    dz <- lane_rot1_256 dz2
+  done;
+  #( I32x8.add ax a0,
+     I32x8.add bx b0,
+     I32x8.add cx c0,
+     I32x8.add dx d0,
+     I32x8.add ay a0,
+     I32x8.add by b0,
+     I32x8.add cy c0,
+     I32x8.add dy d1,
+     I32x8.add az a0,
+     I32x8.add bz b0,
+     I32x8.add cz c0,
+     I32x8.add dz d2 )
+
 let[@inline always] [@zero_alloc] xor_two_blocks ~(plaintext : bytes)
     ~(ciphertext : bytes) (off : int) (ka : I32x8.t) (kb : I32x8.t)
     (kc : I32x8.t) (kd : I32x8.t) =
@@ -266,21 +323,45 @@ let[@zero_alloc] encrypt ~key ~counter ~nonce ~plaintext ~ciphertext =
 
   let const_blkctr_incr_2 = I32x4.const #2l #0l #0l #0l in
   let const_blkctr_incr_4 = I32x4.const #4l #0l #0l #0l in
+  let const_blkctr_incr_6 = I32x4.const #6l #0l #0l #0l in
   (* the counters of blocks 2 and 3 of a quad are those of blocks 0 and 1, + 2 *)
   let const_blkctr_quad_incr_2 = I32x8.const #2l #0l #0l #0l #2l #0l #0l #0l in
 
   let mutable d0_128 = d_initctr_128 in
   let full_blocks = len / 64 in
-  let block_quads = full_blocks / 4 in
-  let block_pairs = full_blocks / 2 in
+
+  let six_block_groups = full_blocks / 6 in
+  let four_blocks_start = six_block_groups * 6 in
+  let four_block_groups = (full_blocks - four_blocks_start) / 4 in
+  let two_blocks_start = four_blocks_start + (four_block_groups * 4) in
+  let two_block_groups = (full_blocks - two_blocks_start) / 2 in
+  let single_block_start = two_blocks_start + (two_block_groups * 2) in
 
   (* rows of the initial state of 2 blocks in 256-bit vectors *)
   let a0_256 = I32x8.set_lanes a0_128 a0_128 in
   let b0_256 = I32x8.set_lanes b0_128 b0_128 in
   let c0_256 = I32x8.set_lanes c0_128 c0_128 in
 
-  (* four blocks per iteration with two pairs in two independent 256-bit states *)
-  for j = 0 to block_quads - 1 do
+  (* six blocks per iteration with three pairs in three independent 256-bit
+     states *)
+  for j = 0 to six_block_groups - 1 do
+    let d0_256 =
+      I32x8.set_lanes d0_128 (I32x4.add d0_128 const_blkctr_incr_1)
+    in
+    let d1_256 = I32x8.add d0_256 const_blkctr_quad_incr_2 in
+    let d2_256 = I32x8.add d1_256 const_blkctr_quad_incr_2 in
+    let #(ka0, kb0, kc0, kd0, ka1, kb1, kc1, kd1, ka2, kb2, kc2, kd2) =
+      six_block_rounds a0_256 b0_256 c0_256 d0_256 d1_256 d2_256
+    in
+    d0_128 <- I32x4.add d0_128 const_blkctr_incr_6;
+
+    let off = j * (64 * 6) in
+    xor_two_blocks ~plaintext ~ciphertext off ka0 kb0 kc0 kd0;
+    xor_two_blocks ~plaintext ~ciphertext (off + 128) ka1 kb1 kc1 kd1;
+    xor_two_blocks ~plaintext ~ciphertext (off + 256) ka2 kb2 kc2 kd2
+  done;
+
+  for j = 0 to four_block_groups - 1 do
     let d0_256 =
       I32x8.set_lanes d0_128 (I32x4.add d0_128 const_blkctr_incr_1)
     in
@@ -290,24 +371,24 @@ let[@zero_alloc] encrypt ~key ~counter ~nonce ~plaintext ~ciphertext =
     in
     d0_128 <- I32x4.add d0_128 const_blkctr_incr_4;
 
-    let off = j * 256 in
+    let off = (four_blocks_start + (j * 4)) * 64 in
     xor_two_blocks ~plaintext ~ciphertext off ka0 kb0 kc0 kd0;
     xor_two_blocks ~plaintext ~ciphertext (off + 128) ka1 kb1 kc1 kd1
   done;
 
-  (* remaining pair if the number of full blocks is not a multiple of four *)
-  for j = block_quads * 2 to block_pairs - 1 do
+  for j = 0 to two_block_groups - 1 do
     let d0_256 =
       I32x8.set_lanes d0_128 (I32x4.add d0_128 const_blkctr_incr_1)
     in
     let #(ka, kb, kc, kd) = two_block_rounds a0_256 b0_256 c0_256 d0_256 in
     d0_128 <- I32x4.add d0_128 const_blkctr_incr_2;
 
-    xor_two_blocks ~plaintext ~ciphertext (j * 128) ka kb kc kd
+    xor_two_blocks ~plaintext ~ciphertext
+      ((two_blocks_start + (j * 2)) * 64)
+      ka kb kc kd
   done;
 
-  (* remaining full block (of 4 byte rows) for odd number of total blocks *)
-  for j = block_pairs * 2 to full_blocks - 1 do
+  for j = single_block_start to full_blocks - 1 do
     let #(ka, kb, kc, kd) = rounds a0_128 b0_128 c0_128 d0_128 in
     d0_128 <- I32x4.add d0_128 const_blkctr_incr_1;
     let off = j * 64 in
