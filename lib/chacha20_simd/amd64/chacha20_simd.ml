@@ -298,7 +298,10 @@ let[@inline] [@zero_alloc] xor_tail_bytes ~(plaintext : bytes)
         (Char.unsafe_chr (plain_byte lxor key_byte))
     done
 
-let[@zero_alloc] encrypt ~key ~counter ~nonce ~plaintext ~ciphertext =
+(* [@regalloc ls] selects the linear scan register allocator (https://github.com/oxcaml/oxcaml/blob/main/backend/regalloc/NOTES.md#linscan) for this function.
+The default (irc - https://github.com/oxcaml/oxcaml/blob/main/backend/regalloc/NOTES.md#irc) adds several register copies and spills to each iteration of the six-block round loop while linear scan adds only one copy. *)
+let[@zero_alloc] [@regalloc ls] encrypt ~key ~counter ~nonce ~plaintext
+    ~ciphertext =
   if Bytes.length key < 32 then
     invalid_arg "Chacha20_simd.encrypt: key is shorter than 32 bytes";
   if Bytes.length nonce < 12 then
