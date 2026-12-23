@@ -7,7 +7,12 @@ module I32x8 = Ocaml_simd_avx.Int32x8
 module I64x4 = Ocaml_simd_avx.Int64x4
 module I8x32 = Ocaml_simd_avx.Int8x32
 
+external get16u : bytes -> int -> int = "%caml_bytes_get16u"
+external set16u : bytes -> int -> int -> unit = "%caml_bytes_set16u"
 external get32u : bytes -> int -> int32 = "%caml_bytes_get32u"
+external set32u : bytes -> int -> int32 -> unit = "%caml_bytes_set32u"
+external get64u : bytes -> int -> I64.t = "%caml_bytes_get64u#"
+external set64u : bytes -> int -> I64.t -> unit = "%caml_bytes_set64u#"
 
 (* ##################################################
 Operations for SSE 128-bit vectors *)
@@ -486,24 +491,43 @@ let[@inline] [@zero_alloc] xor_tail_bytes ~(plaintext : bytes)
   if off + 16 <= len then
     I32x4.Bytes.unsafe_set ciphertext ~byte:off
       (I32x4.( lxor ) (I32x4.Bytes.unsafe_get plaintext ~byte:off) k)
-    (* scalar tail for the remaining bytes which are not a multiple of the SIMD-block size *)
-  else if off < len then
-    (* I64x2.extract0 extracts the lower lane *)
-    let lo = I64x2.extract0 (I64x2.of_int32x4_bits k) in
-    let hi =
-      I64x2.extract0
-        (I64x2.of_int32x4_bits (I32x4.shuffle [%shuffle 2, 3, 2, 3] k k))
+  else if off < len then (
+    (* Scalar tail for the remaining bytes which are not a multiple of the 128-bit SIMD-block size. The remaining bytes are processed as groups of 8, 4, 2 and a single byte. *)
+    let mutable scalar_off = off in
+    let mutable remaining_keystream =
+      I64x2.extract0 (I64x2.of_int32x4_bits k)
     in
-    for i = 0 to len - off - 1 do
-      let word = if i < 8 then lo else hi in
-      let key_byte =
-        (* i land 7 is equivalent to i mod 8 (i = 8.q + r = q<<3 + r) *)
-        I64.to_int (I64.shift_right_logical word ((i land 7) lsl 3)) land 0xFF
-      in
-      let plain_byte = Char.code (Bytes.unsafe_get plaintext (off + i)) in
-      Bytes.unsafe_set ciphertext (off + i)
-        (Char.unsafe_chr (plain_byte lxor key_byte))
-    done
+
+    if scalar_off + 8 <= len then (
+      set64u ciphertext scalar_off
+        (I64.logxor (get64u plaintext scalar_off) remaining_keystream);
+      (* extracting the remaining 8 bytes of the keystream from the high words of k *)
+      remaining_keystream <-
+        I64x2.extract0
+          (I64x2.of_int32x4_bits (I32x4.shuffle [%shuffle 2, 3, 2, 3] k k));
+      scalar_off <- scalar_off + 8);
+
+    if scalar_off + 4 <= len then (
+      set32u ciphertext scalar_off
+        (Int32.logxor
+           (get32u plaintext scalar_off)
+           (I64.to_int32 remaining_keystream));
+      remaining_keystream <- I64.shift_right_logical remaining_keystream 32;
+      scalar_off <- scalar_off + 4);
+
+    if scalar_off + 2 <= len then (
+      set16u ciphertext scalar_off
+        (get16u plaintext scalar_off
+        lxor (I64.to_int remaining_keystream land 0xFFFF));
+      remaining_keystream <- I64.shift_right_logical remaining_keystream 16;
+      scalar_off <- scalar_off + 2);
+
+    if scalar_off < len then
+      Bytes.unsafe_set ciphertext scalar_off
+        (Char.unsafe_chr
+           (Char.code (Bytes.unsafe_get plaintext scalar_off)
+           lxor I64.to_int remaining_keystream
+           land 0xFF)))
 
 (* Makes a constant opaque to the compiler, preventing the value from being loaded to a register by default and allowing for potential reads from the stack. *)
 
