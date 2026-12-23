@@ -63,8 +63,9 @@ let[@inline always] lane_rot2_128 x = I32x4.shuffle [%shuffle 2, 3, 0, 1] x x
 let[@inline always] lane_rot3_128 x = I32x4.shuffle [%shuffle 3, 0, 1, 2] x x
 
 (* Runs the 20 rounds on the state [a0 b0 c0 d0] and adds the state back. *)
-let[@inline always] [@zero_alloc] rounds (a0 : I32x4.t) (b0 : I32x4.t)
-    (c0 : I32x4.t) (d0 : I32x4.t) : #(I32x4.t * I32x4.t * I32x4.t * I32x4.t) =
+let[@inline always] [@zero_alloc] single_block_rounds (a0 : I32x4.t)
+    (b0 : I32x4.t) (c0 : I32x4.t) (d0 : I32x4.t) :
+    #(I32x4.t * I32x4.t * I32x4.t * I32x4.t) =
   let mutable a = a0 in
   let mutable b = b0 in
   let mutable c = c0 in
@@ -250,34 +251,6 @@ let[@inline always] [@zero_alloc] six_block_rounds (a0 : I32x8.t) (b0 : I32x8.t)
      I32x8.add cz c0,
      I32x8.add dz d2 )
 
-let[@inline always] [@zero_alloc] xor_two_blocks ~(plaintext : bytes)
-    ~(ciphertext : bytes) (off : int) (ka : I32x8.t) (kb : I32x8.t)
-    (kc : I32x8.t) (kd : I32x8.t) =
-  (* regrouping the keystream blocks from [a0 a1], [b0 b1], [c0 c1], [d0 d1] to [a0 b0], [c0 d0], [a1 b1], [c1 d1] *)
-  let ka_hi = I32x8.extract_lane ~idx:#1L ka in
-  let kb_hi = I32x8.extract_lane ~idx:#1L kb in
-  let kc_hi = I32x8.extract_lane ~idx:#1L kc in
-  let kd_hi = I32x8.extract_lane ~idx:#1L kd in
-  let block0_ab = I32x8.insert_lane ~idx:#1L ka (I32x8.extract_lane0 kb) in
-  let block0_cd = I32x8.insert_lane ~idx:#1L kc (I32x8.extract_lane0 kd) in
-  let block1_ab = I32x8.set_lanes ka_hi kb_hi in
-  let block1_cd = I32x8.set_lanes kc_hi kd_hi in
-
-  I32x8.Bytes.unsafe_set ciphertext ~byte:off
-    (I32x8.( lxor ) (I32x8.Bytes.unsafe_get plaintext ~byte:off) block0_ab);
-  I32x8.Bytes.unsafe_set ciphertext ~byte:(off + 32)
-    (I32x8.( lxor )
-       (I32x8.Bytes.unsafe_get plaintext ~byte:(off + 32))
-       block0_cd);
-  I32x8.Bytes.unsafe_set ciphertext ~byte:(off + 64)
-    (I32x8.( lxor )
-       (I32x8.Bytes.unsafe_get plaintext ~byte:(off + 64))
-       block1_ab);
-  I32x8.Bytes.unsafe_set ciphertext ~byte:(off + 96)
-    (I32x8.( lxor )
-       (I32x8.Bytes.unsafe_get plaintext ~byte:(off + 96))
-       block1_cd)
-
 (* ##################################################
 Operations on AVX2 vectors with a transposed state layout to avoid lane rotations for diagonal rounds.
 
@@ -417,6 +390,14 @@ let[@inline always] [@zero_alloc] xor_32_bytes ~(plaintext : bytes)
   I32x8.Bytes.unsafe_set ciphertext ~byte:off
     (I32x8.( lxor ) (I32x8.Bytes.unsafe_get plaintext ~byte:off) k)
 
+let[@inline always] [@zero_alloc] xor_32_bytes_or_return_keystream ~plaintext
+    ~ciphertext ~len off k remaining_k =
+  if off + 32 <= len then (
+    xor_32_bytes ~plaintext ~ciphertext off k;
+    remaining_k)
+  else if off < len then k
+  else remaining_k
+
 let[@inline always] low_halves x y =
   I32x8.insert_lane ~idx:#1L x (I32x8.extract_lane0 y)
 
@@ -425,6 +406,23 @@ let[@inline always] high_halves x y =
   I32x8.blend [%blend 0, 0, 0, 0, 1, 1, 1, 1]
     (I32x8.unsafe_of_int32x4 (I32x8.extract_lane ~idx:#1L x))
     y
+
+let[@inline always] [@zero_alloc] xor_two_blocks ~plaintext ~ciphertext ~len off
+    ka kb kc kd remaining_k =
+  let remaining_k =
+    xor_32_bytes_or_return_keystream ~plaintext ~ciphertext ~len off
+      (low_halves ka kb) remaining_k
+  in
+  let remaining_k =
+    xor_32_bytes_or_return_keystream ~plaintext ~ciphertext ~len (off + 32)
+      (low_halves kc kd) remaining_k
+  in
+  let remaining_k =
+    xor_32_bytes_or_return_keystream ~plaintext ~ciphertext ~len (off + 64)
+      (high_halves ka kb) remaining_k
+  in
+  xor_32_bytes_or_return_keystream ~plaintext ~ciphertext ~len (off + 96)
+    (high_halves kc kd) remaining_k
 
 let[@inline always] [@zero_alloc] xor_half_of_eight_blocks ~plaintext
     ~ciphertext off w0x8 w1x8 w2x8 w3x8 w4x8 w5x8 w6x8 w7x8 =
@@ -437,6 +435,7 @@ let[@inline always] [@zero_alloc] xor_half_of_eight_blocks ~plaintext
      low_halves = w0.B0, w1.B0, w2.B0, w3.B0, w4.B0, w5.B0, w6.B0, w7.B0
      high_halves = w0.B4, w1.B4, w2.B4, w3.B4, w4.B4, w5.B4, w6.B4, w7.B4 *)
   xor_32_bytes ~plaintext ~ciphertext off (low_halves x_B04 y_B04);
+  (* + 64 as we set the same half of the next block *)
   xor_32_bytes ~plaintext ~ciphertext (off + 64) (low_halves x_B15 y_B15);
   xor_32_bytes ~plaintext ~ciphertext (off + 128) (low_halves x_B26 y_B26);
   xor_32_bytes ~plaintext ~ciphertext (off + 192) (low_halves x_B37 y_B37);
@@ -444,6 +443,43 @@ let[@inline always] [@zero_alloc] xor_half_of_eight_blocks ~plaintext
   xor_32_bytes ~plaintext ~ciphertext (off + 320) (high_halves x_B15 y_B15);
   xor_32_bytes ~plaintext ~ciphertext (off + 384) (high_halves x_B26 y_B26);
   xor_32_bytes ~plaintext ~ciphertext (off + 448) (high_halves x_B37 y_B37)
+
+(* Handle the group of remaining blocks greater than groups of 6 but less than a group of 8 blocks *)
+let[@inline always] [@zero_alloc] xor_half_of_remaining_blocks ~plaintext
+    ~ciphertext ~len off w0x8 w1x8 w2x8 w3x8 w4x8 w5x8 w6x8 w7x8 remaining_k =
+  let #(x_B04, x_B15, x_B26, x_B37) = transpose_4_words w0x8 w1x8 w2x8 w3x8 in
+  let #(y_B04, y_B15, y_B26, y_B37) = transpose_4_words w4x8 w5x8 w6x8 w7x8 in
+  let remaining_k =
+    xor_32_bytes_or_return_keystream ~plaintext ~ciphertext ~len off
+      (low_halves x_B04 y_B04) remaining_k
+  in
+  let remaining_k =
+    (* + 64 as we set the same half of the next block *)
+    xor_32_bytes_or_return_keystream ~plaintext ~ciphertext ~len (off + 64)
+      (low_halves x_B15 y_B15) remaining_k
+  in
+  let remaining_k =
+    xor_32_bytes_or_return_keystream ~plaintext ~ciphertext ~len (off + 128)
+      (low_halves x_B26 y_B26) remaining_k
+  in
+  let remaining_k =
+    xor_32_bytes_or_return_keystream ~plaintext ~ciphertext ~len (off + 192)
+      (low_halves x_B37 y_B37) remaining_k
+  in
+  let remaining_k =
+    xor_32_bytes_or_return_keystream ~plaintext ~ciphertext ~len (off + 256)
+      (high_halves x_B04 y_B04) remaining_k
+  in
+  let remaining_k =
+    xor_32_bytes_or_return_keystream ~plaintext ~ciphertext ~len (off + 320)
+      (high_halves x_B15 y_B15) remaining_k
+  in
+  let remaining_k =
+    xor_32_bytes_or_return_keystream ~plaintext ~ciphertext ~len (off + 384)
+      (high_halves x_B26 y_B26) remaining_k
+  in
+  xor_32_bytes_or_return_keystream ~plaintext ~ciphertext ~len (off + 448)
+    (high_halves x_B37 y_B37) remaining_k
 
 let[@inline] [@zero_alloc] xor_tail_bytes ~(plaintext : bytes)
     ~(ciphertext : bytes) ~(len : int) (off : int) (k : I32x4.t) =
@@ -497,153 +533,155 @@ let[@zero_alloc] [@regalloc ls] encrypt ~key ~counter ~nonce ~plaintext
       (I32.of_int32 (get32u nonce 4))
       (I32.of_int32 (get32u nonce 8))
   in
-  let const_blkctr_incr_1 = I32x4.const #1l #0l #0l #0l in
 
-  let const_blkctr_incr_2 = I32x4.const #2l #0l #0l #0l in
-  let const_blkctr_incr_4 = I32x4.const #4l #0l #0l #0l in
-  let const_blkctr_incr_6 = I32x4.const #6l #0l #0l #0l in
-  (* the counters of blocks 2 and 3 of a quad are those of blocks 0 and 1, + 2 *)
-  let const_blkctr_quad_incr_2 = I32x8.const #2l #0l #0l #0l #2l #0l #0l #0l in
+  (* Processing the message in groups of 8, followed by the smallest of the 8,6,4,2,1 block functions such that the remainder of the message is covered by a single function.
+  
+  For example, a message of 733 bytes = 64 * 8 + 64 * 3 + 29.
+  The message is processed as a single group of 8 blocks, followed by a group of 4 blocks with the extra keystream bytes discarded instead of processing it as a group of 8, group of 2, a single block and the remaining tail bytes. *)
+  let mutable off = 0 in
 
-  let mutable d0_128 = d_initctr_128 in
-  let full_blocks = len / 64 in
+  (* keystream for the last [len mod 32] bytes *)
+  let mutable remaining_k = I32x8.zero in
 
-  let eight_block_groups = full_blocks / 8 in
-  let six_blocks_start = eight_block_groups * 8 in
+  (if len > 6 * 64 then
+     (* processing the message as groups of 8 blocks *)
+     let rot16_mask =
+       make_opaque
+         (I8x32.of_int32x8_bits
+            (I32x8.const #0x01000302l #0x05040706l #0x09080B0Al #0x0D0C0F0El
+               #0x01000302l #0x05040706l #0x09080B0Al #0x0D0C0F0El))
+     in
+     let rot8_mask =
+       make_opaque
+         (I8x32.of_int32x8_bits
+            (I32x8.const #0x02010003l #0x06050407l #0x0A09080Bl #0x0E0D0C0Fl
+               #0x02010003l #0x06050407l #0x0A09080Bl #0x0E0D0C0Fl))
+     in
 
-  if eight_block_groups > 0 then (
-    let rot16_mask =
-      make_opaque
-        (I8x32.of_int32x8_bits
-           (I32x8.const #0x01000302l #0x05040706l #0x09080B0Al #0x0D0C0F0El
-              #0x01000302l #0x05040706l #0x09080B0Al #0x0D0C0F0El))
+     (* the 16 words of the initial state repeated for the eight blocks *)
+     let ia0 = I32x8.set1 #0x61707865l in
+     let ia1 = I32x8.set1 #0x3320646el in
+     let ia2 = I32x8.set1 #0x79622d32l in
+     let ia3 = I32x8.set1 #0x6b206574l in
+     let ib0 = I32x8.set1 (I32.of_int32 (get32u key 0)) in
+     let ib1 = I32x8.set1 (I32.of_int32 (get32u key 4)) in
+     let ib2 = I32x8.set1 (I32.of_int32 (get32u key 8)) in
+     let ib3 = I32x8.set1 (I32.of_int32 (get32u key 12)) in
+     let ic0 = I32x8.set1 (I32.of_int32 (get32u key 16)) in
+     let ic1 = I32x8.set1 (I32.of_int32 (get32u key 20)) in
+     let ic2 = I32x8.set1 (I32.of_int32 (get32u key 24)) in
+     let ic3 = I32x8.set1 (I32.of_int32 (get32u key 28)) in
+     let mutable id0 =
+       I32x8.add
+         (I32x8.set1 (I32.of_int32 counter))
+         (I32x8.const #0l #1l #2l #3l #4l #5l #6l #7l)
+     in
+     let id1 = I32x8.set1 (I32.of_int32 (get32u nonce 0)) in
+     let id2 = I32x8.set1 (I32.of_int32 (get32u nonce 4)) in
+     let id3 = I32x8.set1 (I32.of_int32 (get32u nonce 8)) in
+
+     while len - off > 6 * 64 do
+       let #(a0, a1, a2, a3, b0, b1, b2, b3, c0, c1, c2, c3, d0, d1, d2, d3) =
+         eight_block_rounds ~rot16_mask ~rot8_mask ia0 ia1 ia2 ia3 ib0 ib1 ib2
+           ib3 ic0 ic1 ic2 ic3 id0 id1 id2 id3
+       in
+       let a0 = I32x8.add a0 ia0 in
+       let a1 = I32x8.add a1 ia1 in
+       let a2 = I32x8.add a2 ia2 in
+       let a3 = I32x8.add a3 ia3 in
+       let b0 = I32x8.add b0 ib0 in
+       let b1 = I32x8.add b1 ib1 in
+       let b2 = I32x8.add b2 ib2 in
+       let b3 = I32x8.add b3 ib3 in
+       let c0 = I32x8.add c0 ic0 in
+       let c1 = I32x8.add c1 ic1 in
+       let c2 = I32x8.add c2 ic2 in
+       let c3 = I32x8.add c3 ic3 in
+       let d0 = I32x8.add d0 id0 in
+       let d1 = I32x8.add d1 id1 in
+       let d2 = I32x8.add d2 id2 in
+       let d3 = I32x8.add d3 id3 in
+
+       if off + (8 * 64) <= len then (
+         xor_half_of_eight_blocks ~plaintext ~ciphertext off a0 a1 a2 a3 b0 b1
+           b2 b3;
+         xor_half_of_eight_blocks ~plaintext ~ciphertext (off + 32) c0 c1 c2 c3
+           d0 d1 d2 d3)
+       else (
+         remaining_k <-
+           xor_half_of_remaining_blocks ~plaintext ~ciphertext ~len off a0 a1 a2
+             a3 b0 b1 b2 b3 remaining_k;
+         remaining_k <-
+           xor_half_of_remaining_blocks ~plaintext ~ciphertext ~len (off + 32)
+             c0 c1 c2 c3 d0 d1 d2 d3 remaining_k);
+
+       id0 <- I32x8.add id0 (I32x8.const1 #8l);
+       off <- off + (8 * 64)
+     done);
+
+  let remaining = len - off in
+  if remaining > 0 then (
+    let d0_128 =
+      I32x4.add d_initctr_128 (I32x4.set (I32.of_int (off / 64)) #0l #0l #0l)
     in
-    let rot8_mask =
-      make_opaque
-        (I8x32.of_int32x8_bits
-           (I32x8.const #0x02010003l #0x06050407l #0x0A09080Bl #0x0E0D0C0Fl
-              #0x02010003l #0x06050407l #0x0A09080Bl #0x0E0D0C0Fl))
+    (* rows of the initial state of 2 blocks in 256-bit vectors *)
+    let a0_256 = I32x8.set_lanes a0_128 a0_128 in
+    let b0_256 = I32x8.set_lanes b0_128 b0_128 in
+    let c0_256 = I32x8.set_lanes c0_128 c0_128 in
+    let d0_256 =
+      I32x8.set_lanes d0_128 (I32x4.add d0_128 (I32x4.const #1l #0l #0l #0l))
     in
-
-    (* the 16 words of the initial state repeated for the eight blocks *)
-    let ia0 = I32x8.set1 #0x61707865l in
-    let ia1 = I32x8.set1 #0x3320646el in
-    let ia2 = I32x8.set1 #0x79622d32l in
-    let ia3 = I32x8.set1 #0x6b206574l in
-    let ib0 = I32x8.set1 (I32.of_int32 (get32u key 0)) in
-    let ib1 = I32x8.set1 (I32.of_int32 (get32u key 4)) in
-    let ib2 = I32x8.set1 (I32.of_int32 (get32u key 8)) in
-    let ib3 = I32x8.set1 (I32.of_int32 (get32u key 12)) in
-    let ic0 = I32x8.set1 (I32.of_int32 (get32u key 16)) in
-    let ic1 = I32x8.set1 (I32.of_int32 (get32u key 20)) in
-    let ic2 = I32x8.set1 (I32.of_int32 (get32u key 24)) in
-    let ic3 = I32x8.set1 (I32.of_int32 (get32u key 28)) in
-    let mutable id0 =
-      I32x8.add
-        (I32x8.set1 (I32.of_int32 counter))
-        (I32x8.const #0l #1l #2l #3l #4l #5l #6l #7l)
+    (* the counters of the next pair of blocks are those of this pair, + 2 *)
+    let const_blkctr_pair_incr_2 =
+      I32x8.const #2l #0l #0l #0l #2l #0l #0l #0l
     in
-    let id1 = I32x8.set1 (I32.of_int32 (get32u nonce 0)) in
-    let id2 = I32x8.set1 (I32.of_int32 (get32u nonce 4)) in
-    let id3 = I32x8.set1 (I32.of_int32 (get32u nonce 8)) in
+    let d1_256 = I32x8.add d0_256 const_blkctr_pair_incr_2 in
+    let d2_256 = I32x8.add d1_256 const_blkctr_pair_incr_2 in
 
-    for j = 0 to eight_block_groups - 1 do
-      let #(a0, a1, a2, a3, b0, b1, b2, b3, c0, c1, c2, c3, d0, d1, d2, d3) =
-        eight_block_rounds ~rot16_mask ~rot8_mask ia0 ia1 ia2 ia3 ib0 ib1 ib2
-          ib3 ic0 ic1 ic2 ic3 id0 id1 id2 id3
+    if remaining > 4 * 64 then (
+      (* processing the remaining message as a group of 6 blocks *)
+      let #(ka0, kb0, kc0, kd0, ka1, kb1, kc1, kd1, ka2, kb2, kc2, kd2) =
+        six_block_rounds a0_256 b0_256 c0_256 d0_256 d1_256 d2_256
       in
-      let off = j * (64 * 8) in
-      xor_half_of_eight_blocks ~plaintext ~ciphertext off (I32x8.add a0 ia0)
-        (I32x8.add a1 ia1) (I32x8.add a2 ia2) (I32x8.add a3 ia3)
-        (I32x8.add b0 ib0) (I32x8.add b1 ib1) (I32x8.add b2 ib2)
-        (I32x8.add b3 ib3);
-      xor_half_of_eight_blocks ~plaintext ~ciphertext (off + 32)
-        (I32x8.add c0 ic0) (I32x8.add c1 ic1) (I32x8.add c2 ic2)
-        (I32x8.add c3 ic3) (I32x8.add d0 id0) (I32x8.add d1 id1)
-        (I32x8.add d2 id2) (I32x8.add d3 id3);
-      id0 <- I32x8.add id0 (I32x8.const1 #8l)
-    done;
+      remaining_k <-
+        xor_two_blocks ~plaintext ~ciphertext ~len off ka0 kb0 kc0 kd0
+          remaining_k;
+      remaining_k <-
+        xor_two_blocks ~plaintext ~ciphertext ~len (off + 128) ka1 kb1 kc1 kd1
+          remaining_k;
+      remaining_k <-
+        xor_two_blocks ~plaintext ~ciphertext ~len (off + 256) ka2 kb2 kc2 kd2
+          remaining_k)
+    else if remaining > 2 * 64 then (
+      (* processing the remaining message as a group of 4 blocks *)
+      let #(ka0, kb0, kc0, kd0, ka1, kb1, kc1, kd1) =
+        four_block_rounds a0_256 b0_256 c0_256 d0_256 d1_256
+      in
+      remaining_k <-
+        xor_two_blocks ~plaintext ~ciphertext ~len off ka0 kb0 kc0 kd0
+          remaining_k;
+      remaining_k <-
+        xor_two_blocks ~plaintext ~ciphertext ~len (off + 128) ka1 kb1 kc1 kd1
+          remaining_k)
+    else if remaining > 64 then
+      (* processing the remaining message as a group of 2 blocks *)
+      let #(ka, kb, kc, kd) = two_block_rounds a0_256 b0_256 c0_256 d0_256 in
+      remaining_k <-
+        xor_two_blocks ~plaintext ~ciphertext ~len off ka kb kc kd remaining_k
+    else
+      (* processing the remaining message as a single block *)
+      let #(ka, kb, kc, kd) = single_block_rounds a0_128 b0_128 c0_128 d0_128 in
+      remaining_k <-
+        xor_32_bytes_or_return_keystream ~plaintext ~ciphertext ~len off
+          (I32x8.set_lanes ka kb) remaining_k;
+      remaining_k <-
+        xor_32_bytes_or_return_keystream ~plaintext ~ciphertext ~len (off + 32)
+          (I32x8.set_lanes kc kd) remaining_k);
 
-    d0_128 <-
-      I32x4.add d0_128 (I32x4.set (I32.of_int six_blocks_start) #0l #0l #0l));
-
-  let six_block_groups = (full_blocks - six_blocks_start) / 6 in
-  let four_blocks_start = six_blocks_start + (six_block_groups * 6) in
-  let four_block_groups = (full_blocks - four_blocks_start) / 4 in
-  let two_blocks_start = four_blocks_start + (four_block_groups * 4) in
-  let two_block_groups = (full_blocks - two_blocks_start) / 2 in
-  let single_block_start = two_blocks_start + (two_block_groups * 2) in
-
-  (* rows of the initial state of 2 blocks in 256-bit vectors *)
-  let a0_256 = I32x8.set_lanes a0_128 a0_128 in
-  let b0_256 = I32x8.set_lanes b0_128 b0_128 in
-  let c0_256 = I32x8.set_lanes c0_128 c0_128 in
-
-  (* six blocks per iteration with three pairs in three independent 256-bit
-     states *)
-  for j = 0 to six_block_groups - 1 do
-    let d0_256 =
-      I32x8.set_lanes d0_128 (I32x4.add d0_128 const_blkctr_incr_1)
-    in
-    let d1_256 = I32x8.add d0_256 const_blkctr_quad_incr_2 in
-    let d2_256 = I32x8.add d1_256 const_blkctr_quad_incr_2 in
-    let #(ka0, kb0, kc0, kd0, ka1, kb1, kc1, kd1, ka2, kb2, kc2, kd2) =
-      six_block_rounds a0_256 b0_256 c0_256 d0_256 d1_256 d2_256
-    in
-    d0_128 <- I32x4.add d0_128 const_blkctr_incr_6;
-
-    let off = (six_blocks_start + (j * 6)) * 64 in
-    xor_two_blocks ~plaintext ~ciphertext off ka0 kb0 kc0 kd0;
-    xor_two_blocks ~plaintext ~ciphertext (off + 128) ka1 kb1 kc1 kd1;
-    xor_two_blocks ~plaintext ~ciphertext (off + 256) ka2 kb2 kc2 kd2
-  done;
-
-  for j = 0 to four_block_groups - 1 do
-    let d0_256 =
-      I32x8.set_lanes d0_128 (I32x4.add d0_128 const_blkctr_incr_1)
-    in
-    let d1_256 = I32x8.add d0_256 const_blkctr_quad_incr_2 in
-    let #(ka0, kb0, kc0, kd0, ka1, kb1, kc1, kd1) =
-      four_block_rounds a0_256 b0_256 c0_256 d0_256 d1_256
-    in
-    d0_128 <- I32x4.add d0_128 const_blkctr_incr_4;
-
-    let off = (four_blocks_start + (j * 4)) * 64 in
-    xor_two_blocks ~plaintext ~ciphertext off ka0 kb0 kc0 kd0;
-    xor_two_blocks ~plaintext ~ciphertext (off + 128) ka1 kb1 kc1 kd1
-  done;
-
-  for j = 0 to two_block_groups - 1 do
-    let d0_256 =
-      I32x8.set_lanes d0_128 (I32x4.add d0_128 const_blkctr_incr_1)
-    in
-    let #(ka, kb, kc, kd) = two_block_rounds a0_256 b0_256 c0_256 d0_256 in
-    d0_128 <- I32x4.add d0_128 const_blkctr_incr_2;
-
-    xor_two_blocks ~plaintext ~ciphertext
-      ((two_blocks_start + (j * 2)) * 64)
-      ka kb kc kd
-  done;
-
-  for j = single_block_start to full_blocks - 1 do
-    let #(ka, kb, kc, kd) = rounds a0_128 b0_128 c0_128 d0_128 in
-    d0_128 <- I32x4.add d0_128 const_blkctr_incr_1;
-    let off = j * 64 in
-    I32x4.Bytes.unsafe_set ciphertext ~byte:off
-      (I32x4.( lxor ) (I32x4.Bytes.unsafe_get plaintext ~byte:off) ka);
-    I32x4.Bytes.unsafe_set ciphertext ~byte:(off + 16)
-      (I32x4.( lxor ) (I32x4.Bytes.unsafe_get plaintext ~byte:(off + 16)) kb);
-    I32x4.Bytes.unsafe_set ciphertext ~byte:(off + 32)
-      (I32x4.( lxor ) (I32x4.Bytes.unsafe_get plaintext ~byte:(off + 32)) kc);
-    I32x4.Bytes.unsafe_set ciphertext ~byte:(off + 48)
-      (I32x4.( lxor ) (I32x4.Bytes.unsafe_get plaintext ~byte:(off + 48)) kd)
-  done;
-
-  (* remaining portion of the plaintext *)
-  if len mod 64 <> 0 then (
-    let #(ka, kb, kc, kd) = rounds a0_128 b0_128 c0_128 d0_128 in
-    let off = full_blocks * 64 in
-    xor_tail_bytes ~plaintext ~ciphertext ~len off ka;
-    xor_tail_bytes ~plaintext ~ciphertext ~len (off + 16) kb;
-    xor_tail_bytes ~plaintext ~ciphertext ~len (off + 32) kc;
-    xor_tail_bytes ~plaintext ~ciphertext ~len (off + 48) kd)
+  (* processing the remaining [len mod 32] bytes *)
+  let tail_start = len - (len land 31) in
+  if tail_start < len then (
+    xor_tail_bytes ~plaintext ~ciphertext ~len tail_start
+      (I32x8.extract_lane0 remaining_k);
+    xor_tail_bytes ~plaintext ~ciphertext ~len (tail_start + 16)
+      (I32x8.extract_lane ~idx:#1L remaining_k))
