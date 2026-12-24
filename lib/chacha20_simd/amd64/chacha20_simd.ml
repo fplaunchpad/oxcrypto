@@ -545,6 +545,10 @@ let[@zero_alloc] [@regalloc ls] encrypt ~key ~counter ~nonce ~plaintext
   if Bytes.length ciphertext < len then
     invalid_arg "Chacha20_simd.encrypt: ciphertext is shorter than plaintext";
 
+  if ((len + 63) / 64) + (Int32.to_int counter land 0xFFFF_FFFF) > 1 lsl 32 then
+    invalid_arg
+      "Chacha20_simd.encrypt: message is too long for the 32-bit block counter";
+
   (* rows of the initial state (https://www.rfc-editor.org/info/rfc8439/#section-2.3) *)
   let a0_128 =
     I32x4.const #0x61707865l #0x3320646el #0x79622d32l #0x6b206574l

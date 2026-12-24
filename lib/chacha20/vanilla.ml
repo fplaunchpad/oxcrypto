@@ -79,6 +79,10 @@ let chacha20_block ~key ~counter ~nonce =
 let encrypt ~key ~(counter : int32) ~nonce ~plaintext ~ciphertext =
   let len = Bytes.length plaintext in
 
+  if ((len + 63) / 64) + (Int32.to_int counter land 0xFFFF_FFFF) > 1 lsl 32 then
+    invalid_arg
+      "Vanilla.encrypt: message is too long for the 32-bit block counter";
+
   (* positive integer division floors by default *)
   for j = 0 to (len / 64) - 1 do
     let key_stream =

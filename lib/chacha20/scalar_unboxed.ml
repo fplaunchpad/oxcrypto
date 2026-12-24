@@ -164,6 +164,10 @@ let[@zero_alloc] encrypt ~key ~counter ~nonce ~plaintext ~ciphertext =
   if Bytes.length ciphertext < len then
     invalid_arg "Scalar_unboxed.encrypt: ciphertext is shorter than plaintext";
 
+  if ((len + 63) / 64) + (Int32.to_int counter land 0xFFFF_FFFF) > 1 lsl 32 then
+    invalid_arg
+      "Scalar_unboxed.encrypt: message is too long for the 32-bit block counter";
+
   (* positive integer division floors by default *)
   for j = 0 to (len / 64) - 1 do
     let cur_counter_unboxed = I.add (I.of_int32 counter) (I.of_int j) in

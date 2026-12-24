@@ -168,6 +168,26 @@ let tail_length_cases encrypt =
         (test_tail_length encrypt len))
     tail_lengths
 
+let test_counter_limit encrypt () =
+  let key = Bytes.init 32 (fun i -> Char.chr i) in
+  let nonce = Bytes.init 12 (fun i -> Char.chr (0xa0 + i)) in
+  let counter = 0xFFFFFFFDl in
+
+  let plaintext = Bytes.make (3 * 64) 'a' in
+  let ciphertext = Bytes.create (3 * 64) in
+  encrypt ~key ~counter ~nonce ~plaintext ~ciphertext;
+  Alcotest.(check bytes)
+    "last three valid blocks"
+    (Crypto_oracles.Chacha20_stub.ietf_chacha20_encrypt ~key ~counter ~nonce
+       ~plaintext)
+    ciphertext;
+
+  let plaintext = Bytes.make ((3 * 64) + 1) 'a' in
+  let ciphertext = Bytes.create ((3 * 64) + 1) in
+  match encrypt ~key ~counter ~nonce ~plaintext ~ciphertext with
+  | () -> Alcotest.fail "a message that wraps the counter was accepted"
+  | exception Invalid_argument _ -> ()
+
 let () =
   Alcotest.run "chacha20"
     [
@@ -199,6 +219,15 @@ let () =
           QCheck_alcotest.to_alcotest
             (test_differential_libsodium_ietf_encryption "simd"
                Chacha20_simd.encrypt);
+        ] );
+      ( "counter-limit",
+        [
+          Alcotest.test_case "vanilla" `Quick
+            (test_counter_limit Chacha20.Vanilla.encrypt);
+          Alcotest.test_case "scalar_unboxed" `Quick
+            (test_counter_limit Chacha20.Scalar_unboxed.encrypt);
+          Alcotest.test_case "simd" `Quick
+            (test_counter_limit Chacha20_simd.encrypt);
         ] );
       ("tail-lengths-vanilla", tail_length_cases Chacha20.Vanilla.encrypt);
       ( "tail-lengths-scalar-unboxed",
