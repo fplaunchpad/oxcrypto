@@ -1,4 +1,4 @@
-# OxCaml-Crypto
+# oxcrypto
 
 [Read the project manifesto](./manifesto.md)
 

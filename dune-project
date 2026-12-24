@@ -3,14 +3,14 @@
 (generate_opam_files true)
 
 (package
- (name oxcaml-crypto-study)
+ (name oxcrypto)
  (allow_empty)
- (synopsis "Performance engineering of cryptographic primtives in OxCaml")
+ (synopsis "Performance engineering of cryptographic primitives in OxCaml")
  (license "MIT")
  (authors "Anirudh Sudhir")
  (maintainers "Anirudh Sudhir")
- (homepage "https://github.com/fplaunchpad/oxcaml-crypto-study")
- (bug_reports "https://github.com/fplaunchpad/oxcaml-crypto-study/issues")
+ (homepage "https://github.com/fplaunchpad/oxcrypto")
+ (bug_reports "https://github.com/fplaunchpad/oxcrypto/issues")
  (depends
   ocaml
   (ocaml_simd (= :arch x86_64))
