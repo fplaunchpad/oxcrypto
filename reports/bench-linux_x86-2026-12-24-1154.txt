@@ -1,0 +1,242 @@
+# machine: Linux x86_64
+# compiler: 5.4.0+ox (/home/user/.opam/oxcaml/bin/ocamlopt)
+# git: 064c638
+# date: 2026-12-24T6:24:09Z
+# cpu: Intel(R) Xeon(R) Gold 5120 CPU @ 2.20GHz
+# governor: powersave
+# no_turbo: 1
+# pinning: numactl --cpunodebind=0 --membind=0 taskset -c 2
+
+## tier: vanilla
+Estimated testing time 1m10s (7 benchmarks x 10s). Change using '-quota'.
+                                                                                                                               
+  Name                 Cycls/Run    Prom/Run    mjWd/Run   Time R^2       Time/Run            95ci       mWd/Run   Percentage  
+ ----------------- -------------- ----------- ----------- ---------- -------------- --------------- ------------- ------------ 
+  vanilla:64             16.85kc       0.47w       0.47w       1.00         7.68us   -0.09% +0.10%        2.93kw               
+  vanilla:256            66.90kc       1.88w       1.88w       1.00        30.48us   -0.08% +0.08%       11.71kw        0.02%  
+  vanilla:1024          266.99kc       7.60w       7.60w       1.00       121.65us   -0.07% +0.08%       46.85kw        0.10%  
+  vanilla:1350          366.69kc      10.24w      10.24w       1.00       167.07us   -0.11% +0.12%       64.42kw        0.13%  
+  vanilla:8192        2_137.16kc      60.05w      60.05w       1.00       973.74us   -0.09% +0.09%      374.79kw        0.78%  
+  vanilla:65536      17_071.85kc     473.73w     473.73w       1.00     7_778.32us   -0.12% +0.11%    2_998.27kw        6.25%  
+  vanilla:1048576   273_280.69kc   7_534.13w   7_534.13w       1.00   124_512.62us   -0.03% +0.04%   47_972.35kw      100.00%  
+                                                                                                                               
+
+throughput (MB/s = 10^6 bytes per second)
+name                               MB/s    ns/byte
+vanilla:64                          8.3    120.000
+vanilla:256                         8.4    119.062
+vanilla:1024                        8.4    118.799
+vanilla:1350                        8.1    123.756
+vanilla:8192                        8.4    118.865
+vanilla:65536                       8.4    118.688
+vanilla:1048576                     8.4    118.744
+
+## tier: scalar_unboxed
+Estimated testing time 1m10s (7 benchmarks x 10s). Change using '-quota'.
+                                                                                                             
+  Name                         Cycls/Run   Time R^2         Time/Run            95ci   mWd/Run   Percentage  
+ ------------------------ --------------- ---------- ---------------- --------------- --------- ------------ 
+  scalar_unboxed:64              628.14c       1.00         286.20ns   -0.03% +0.04%     3.00w               
+  scalar_unboxed:256           2_038.55c       1.00         928.81ns   -0.02% +0.02%     3.00w        0.03%  
+  scalar_unboxed:1024          7_701.07c       1.00       3_508.78ns   -0.01% +0.02%     3.00w        0.10%  
+  scalar_unboxed:1350         10_637.13c       1.00       4_846.52ns   -0.03% +0.06%     3.00w        0.14%  
+  scalar_unboxed:8192         60_177.61c       1.00      27_418.29ns   -0.03% +0.04%     3.00w        0.78%  
+  scalar_unboxed:65536       481_306.64c       1.00     219_294.12ns   -0.03% +0.04%     3.00w        6.25%  
+  scalar_unboxed:1048576   7_697_236.13c       1.00   3_507_032.01ns   -0.02% +0.03%     3.00w      100.00%  
+                                                                                                             
+
+throughput (MB/s = 10^6 bytes per second)
+name                               MB/s    ns/byte
+scalar_unboxed:64                 223.6      4.472
+scalar_unboxed:256                275.6      3.628
+scalar_unboxed:1024               291.8      3.427
+scalar_unboxed:1350               278.6      3.590
+scalar_unboxed:8192               298.8      3.347
+scalar_unboxed:65536              298.8      3.346
+scalar_unboxed:1048576            299.0      3.345
+
+## tier: simd
+Estimated testing time 1m10s (7 benchmarks x 10s). Change using '-quota'.
+                                                                                                 
+  Name               Cycls/Run   Time R^2       Time/Run            95ci   mWd/Run   Percentage  
+ -------------- --------------- ---------- -------------- --------------- --------- ------------ 
+  simd:64              444.36c       1.00       202.46ns   -0.12% +0.12%     3.00w        0.03%  
+  simd:256             579.39c       1.00       263.98ns   -0.04% +0.06%     3.00w        0.04%  
+  simd:1024          1_447.73c       1.00       659.62ns   -0.04% +0.04%     3.00w        0.11%  
+  simd:1350          1_984.65c       1.00       904.25ns   -0.03% +0.04%     3.00w        0.15%  
+  simd:8192         10_383.68c       1.00     4_731.04ns   -0.01% +0.02%     3.00w        0.78%  
+  simd:65536        83_056.89c       1.00    37_842.59ns   -0.03% +0.06%     3.00w        6.24%  
+  simd:1048576   1_331_193.09c       1.00   606_522.11ns   -0.03% +0.04%     3.00w      100.00%  
+                                                                                                 
+
+throughput (MB/s = 10^6 bytes per second)
+name                               MB/s    ns/byte
+simd:64                           316.1      3.163
+simd:256                          969.8      1.031
+simd:1024                        1552.4      0.644
+simd:1350                        1492.9      0.670
+simd:8192                        1731.5      0.578
+simd:65536                       1731.8      0.577
+simd:1048576                     1728.8      0.578
+
+## tier: libsodium
+Estimated testing time 1m10s (7 benchmarks x 10s). Change using '-quota'.
+                                                                                                      
+  Name                    Cycls/Run   Time R^2       Time/Run            95ci   mWd/Run   Percentage  
+ ------------------- --------------- ---------- -------------- --------------- --------- ------------ 
+  libsodium:64              593.50c       1.00       270.41ns   -0.02% +0.03%     3.00w        0.04%  
+  libsodium:256             995.53c       1.00       453.59ns   -0.04% +0.06%     3.00w        0.07%  
+  libsodium:1024          1_668.44c       1.00       760.18ns   -0.04% +0.06%     3.00w        0.12%  
+  libsodium:1350          3_072.31c       1.00     1_399.82ns   -0.03% +0.05%     3.00w        0.22%  
+  libsodium:8192         11_247.49c       1.00     5_124.60ns   -0.02% +0.03%     3.00w        0.80%  
+  libsodium:65536        88_153.01c       1.00    40_164.48ns   -0.03% +0.04%     3.00w        6.23%  
+  libsodium:1048576   1_414_773.73c       1.00   644_602.88ns   -0.03% +0.05%     3.00w      100.00%  
+                                                                                                      
+
+throughput (MB/s = 10^6 bytes per second)
+name                               MB/s    ns/byte
+libsodium:64                      236.7      4.225
+libsodium:256                     564.4      1.772
+libsodium:1024                   1347.0      0.742
+libsodium:1350                    964.4      1.037
+libsodium:8192                   1598.6      0.626
+libsodium:65536                  1631.7      0.613
+libsodium:1048576                1626.7      0.615
+
+## tier: libsodium_ctypes
+Estimated testing time 1m10s (7 benchmarks x 10s). Change using '-quota'.
+                                                                                                                                  
+  Name                        Cycls/Run   Prom/Run   mjWd/Run   Time R^2         Time/Run            95ci   mWd/Run   Percentage  
+ -------------------------- ------------ ---------- ---------- ---------- ---------------- --------------- --------- ------------ 
+  libsodium_ctypes:64            1.06kc                             1.00         482.27ns   -0.03% +0.05%    35.00w        0.02%  
+  libsodium_ctypes:256           1.46kc                             1.00         667.25ns   -0.02% +0.03%    59.00w        0.03%  
+  libsodium_ctypes:1024          2.16kc                             1.00         986.05ns   -0.03% +0.03%   155.00w        0.05%  
+  libsodium_ctypes:1350          3.59kc                             1.00       1_634.54ns   -0.04% +0.05%   195.00w        0.08%  
+  libsodium_ctypes:8192         31.38kc                1.03kw       1.00      14_298.57ns   -0.23% +0.25%    25.00w        0.68%  
+  libsodium_ctypes:65536       240.17kc      0.24w     8.19kw       1.00     109_429.14ns   -0.20% +0.21%    25.00w        5.21%  
+  libsodium_ctypes:1048576   4_605.93kc      2.35w   131.08kw       1.00   2_098_567.69ns   -0.13% +0.13%    25.00w      100.00%  
+                                                                                                                                  
+
+throughput (MB/s = 10^6 bytes per second)
+name                               MB/s    ns/byte
+libsodium_ctypes:64               132.7      7.535
+libsodium_ctypes:256              383.7      2.606
+libsodium_ctypes:1024            1038.5      0.963
+libsodium_ctypes:1350             825.9      1.211
+libsodium_ctypes:8192             572.9      1.745
+libsodium_ctypes:65536            598.9      1.670
+libsodium_ctypes:1048576          499.7      2.001
+
+## tier: mirage_crypto
+Estimated testing time 1m10s (7 benchmarks x 10s). Change using '-quota'.
+                                                                                                                                   
+  Name                      Cycls/Run   Prom/Run   mjWd/Run   Time R^2         Time/Run            95ci      mWd/Run   Percentage  
+ ----------------------- ------------- ---------- ---------- ---------- ---------------- --------------- ------------ ------------ 
+  mirage_crypto:64             1.03kc                             1.00         467.96ns   -0.05% +0.07%       43.00w               
+  mirage_crypto:256            2.56kc                             1.00       1_165.47ns   -0.04% +0.05%       76.00w        0.02%  
+  mirage_crypto:1024           8.69kc                             1.00       3_958.93ns   -0.03% +0.04%      208.00w        0.07%  
+  mirage_crypto:1350          11.83kc                             1.00       5_389.17ns   -0.07% +0.08%      276.00w        0.10%  
+  mirage_crypto:8192          85.66kc                1.03kw       1.00      39_031.03ns   -0.24% +0.24%      414.00w        0.74%  
+  mirage_crypto:65536        672.92kc      0.27w     8.19kw       1.00     306_596.33ns   -0.19% +0.20%    3_102.00w        5.80%  
+  mirage_crypto:1048576   11_610.71kc      3.08w   131.08kw       1.00   5_290_093.65ns   -0.13% +0.13%   49_182.00w      100.00%  
+                                                                                                                                   
+
+throughput (MB/s = 10^6 bytes per second)
+name                               MB/s    ns/byte
+mirage_crypto:64                  136.8      7.312
+mirage_crypto:256                 219.7      4.553
+mirage_crypto:1024                258.7      3.866
+mirage_crypto:1350                250.5      3.992
+mirage_crypto:8192                209.9      4.765
+mirage_crypto:65536               213.8      4.678
+mirage_crypto:1048576             198.2      5.045
+
+## tier: cryptokit
+Estimated testing time 1m10s (7 benchmarks x 10s). Change using '-quota'.
+                                                                                                                           
+  Name                  Cycls/Run   Prom/Run      mjWd/Run   Time R^2     Time/Run            95ci   mWd/Run   Percentage  
+ ------------------- ------------- ---------- ------------- ---------- ------------ --------------- --------- ------------ 
+  cryptokit:64             2.69kc                                1.00       1.23us   -0.02% +0.03%   119.00w        0.02%  
+  cryptokit:256            4.42kc                                1.00       2.01us   -0.03% +0.04%   143.00w        0.03%  
+  cryptokit:1024          11.41kc                                1.00       5.20us   -0.03% +0.03%   369.00w        0.07%  
+  cryptokit:1350          19.94kc      0.26w       258.26w       1.00       9.09us   -0.25% +0.26%   279.00w        0.13%  
+  cryptokit:8192         114.10kc      0.36w     2_052.36w       1.00      51.99us   -0.24% +0.24%   109.00w        0.74%  
+  cryptokit:65536        887.58kc      2.79w    16_390.79w       1.00     404.40us   -0.16% +0.16%   109.00w        5.78%  
+  cryptokit:1048576   15_345.20kc     36.06w   262_184.06w       1.00   6_991.61us   -0.04% +0.04%   109.00w      100.00%  
+                                                                                                                           
+
+throughput (MB/s = 10^6 bytes per second)
+name                               MB/s    ns/byte
+cryptokit:64                       52.0     19.219
+cryptokit:256                     127.4      7.852
+cryptokit:1024                    196.9      5.078
+cryptokit:1350                    148.5      6.733
+cryptokit:8192                    157.6      6.346
+cryptokit:65536                   162.1      6.171
+cryptokit:1048576                 150.0      6.668
+
+## tier: blit
+Estimated testing time 1m10s (7 benchmarks x 10s). Change using '-quota'.
+                                                                                              
+  Name             Cycls/Run   Time R^2      Time/Run            95ci   mWd/Run   Percentage  
+ -------------- ------------- ---------- ------------- --------------- --------- ------------ 
+  blit:64            192.85c       1.00       87.87ns   -0.13% +0.13%     3.00w        0.14%  
+  blit:256           201.47c       1.00       91.79ns   -0.07% +0.08%     3.00w        0.14%  
+  blit:1024          232.21c       1.00      105.80ns   -0.05% +0.06%     3.00w        0.16%  
+  blit:1350          247.21c       1.00      112.63ns   -0.07% +0.07%     3.00w        0.17%  
+  blit:8192          450.38c       1.00      205.20ns   -0.03% +0.04%     3.00w        0.32%  
+  blit:65536       5_719.03c       1.00    2_605.72ns   -0.10% +0.12%     3.00w        4.04%  
+  blit:1048576   141_702.96c       1.00   64_563.09ns   -0.07% +0.08%     3.00w      100.00%  
+                                                                                              
+
+throughput (MB/s = 10^6 bytes per second)
+name                               MB/s    ns/byte
+blit:64                           728.3      1.373
+blit:256                         2789.0      0.359
+blit:1024                        9678.6      0.103
+blit:1350                       11986.1      0.083
+blit:8192                       39922.0      0.025
+blit:65536                      25150.8      0.040
+blit:1048576                    16241.1      0.062
+
+## tier: nop
+Estimated testing time 1m10s (7 benchmarks x 10s). Change using '-quota'.
+                                                                                        
+  Name          Cycls/Run   Time R^2   Time/Run            95ci   mWd/Run   Percentage  
+ ------------- ----------- ---------- ---------- --------------- --------- ------------ 
+  nop:64          133.97c       1.00    61.04ns   -0.07% +0.07%     3.00w       99.74%  
+  nop:256         134.02c       1.00    61.06ns   -0.08% +0.09%     3.00w       99.77%  
+  nop:1024        133.99c       1.00    61.05ns   -0.22% +0.16%     3.00w       99.75%  
+  nop:1350        134.14c       1.00    61.12ns   -0.06% +0.06%     3.00w       99.86%  
+  nop:8192        133.87c       1.00    60.99ns   -0.35% +0.19%     3.00w       99.66%  
+  nop:65536       134.33c       1.00    61.20ns   -0.06% +0.06%     3.00w      100.00%  
+  nop:1048576     134.32c       1.00    61.20ns   -0.05% +0.05%     3.00w       99.99%  
+                                                                                        
+
+## openssl speed: openssl
+# OpenSSL 3.5.5 27 Jan 2026 (Library: OpenSSL 3.5.5 27 Jan 2026)
+# The key and nonce are set only once and are not part of the time, unlike in the tiers above. This favours OpenSSL for small messages.
+
+throughput (MB/s = 10^6 bytes per second)
+name                               MB/s    ns/byte
+openssl:64                        349.1      2.865
+openssl:256                       960.6      1.041
+openssl:1024                     2220.9      0.450
+openssl:1350                     1570.6      0.637
+openssl:8192                     2707.1      0.369
+openssl:65536                    2783.8      0.359
+openssl:1048576                  2738.9      0.365
+
+## openssl speed: openssl_avx2
+# OpenSSL 3.5.5 27 Jan 2026 (Library: OpenSSL 3.5.5 27 Jan 2026), OPENSSL_ia32cap=:~0x80010000
+# The key and nonce are set only once and are not part of the time, unlike in the tiers above. This favours OpenSSL for small messages.
+
+throughput (MB/s = 10^6 bytes per second)
+name                               MB/s    ns/byte
+openssl_avx2:64                   329.2      3.037
+openssl_avx2:256                  741.7      1.348
+openssl_avx2:1024                1650.6      0.606
+openssl_avx2:1350                1193.8      0.838
+openssl_avx2:8192                1835.5      0.545
+openssl_avx2:65536               1870.0      0.535
+openssl_avx2:1048576             1849.2      0.541
