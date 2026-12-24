@@ -3,7 +3,8 @@
    Usage: main.exe [core_bench options]   (run main.exe -help)
    Set BENCH_TIER=<name> to run one tier. *)
 
-let sizes = [ 64; 256; 1024; 8192; 65536; 1048576 ]
+(* 1350 is close to the size of a network packet, not a multiple of the 64-byte block *)
+let sizes = [ 64; 256; 1024; 1350; 8192; 65536; 1048576 ]
 let counter = 1l
 
 (* [prepare] does the work that a user does one time for each key and nonce:

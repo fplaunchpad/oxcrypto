@@ -6,6 +6,7 @@
 #
 # Builds bench/main.exe with the release profile, writes a header with the machine, compiler and git state to reports/bench-<host>-<date>.txt.
 # Runs each tier in its own process, pinned to one core on Linux, appending the table of each tier to the file and printing it
+# If the openssl binary is installed, its ChaCha20 is also measured with "openssl speed".
 
 set -euo pipefail
 
@@ -19,6 +20,9 @@ exe=_build/default/bench/main.exe
 
 # The tiers to run (from bench/main.ml).
 tiers=(vanilla scalar_unboxed simd libsodium libsodium_ctypes mirage_crypto cryptokit blit nop)
+
+# The message sizes for openssl speed (the same as in bench/main.ml).
+openssl_sizes=(64 256 1024 1350 8192 65536 1048576)
 
 # The options for bench/main.exe (these are core_bench options, see -help).
 # The cycles column uses RDTSC and is hence enabled only on x86.
@@ -114,6 +118,27 @@ run_tier() {
     } >>"$out"
 }
 
+# run_openssl <name> [OPENSSL_ia32cap value]
+# OPENSSL_ia32cap hides CPU features from OpenSSL (https://docs.openssl.org/3.5/man3/OPENSSL_ia32cap/).
+run_openssl() {
+    local name="$1" cap="${2:-}" size bytes_per_s
+    {
+        echo
+        echo "## openssl speed: ${name}"
+        echo "# $(openssl version)${cap:+, OPENSSL_ia32cap=${cap}}"
+        echo "# The key and nonce are set only once and are not part of the time, unlike in the tiers above. This favours OpenSSL for small messages."
+        echo
+        echo "throughput (MB/s = 10^6 bytes per second)"
+        printf "%-26s %12s %10s\n" "name" "MB/s" "ns/byte"
+    } >>"$out"
+    for size in "${openssl_sizes[@]}"; do
+        bytes_per_s="$(env ${cap:+"OPENSSL_ia32cap=${cap}"} ${pin[@]+"${pin[@]}"} \
+            openssl speed -mr -evp chacha20 -bytes "$size" -seconds 2 | awk -F: '/^\+F:/ { print $4 }')"
+        awk -v name="${name}:${size}" -v b="$bytes_per_s" \
+            'BEGIN { printf "%-26s %12.1f %10.3f\n", name, b / 1e6, 1e9 / b }' >>"$out"
+    done
+}
+
 # ----------------------------------------------------------------
 
 mkdir -p reports
@@ -124,6 +149,16 @@ print_context >"$out"
 for tier in "${tiers[@]}"; do
     run_tier "$tier"
 done
+
+if [[ "$(openssl version 2>/dev/null)" == OpenSSL* ]]; then
+    run_openssl openssl
+    if [ "$(uname -m)" = x86_64 ]; then
+        # Hide AVX512F (bit 16) and AVX512V (bit 31) so that OpenSSL uses AVX2 like the simd tier.
+        run_openssl openssl_avx2 ":~0x80010000"
+    fi
+else
+    printf "\n## openssl speed: skipped, OpenSSL is not installed\n" >>"$out"
+fi
 
 cat "$out"
 echo
