@@ -4,6 +4,7 @@
 
 (package
  (name oxcaml-crypto-study)
+ (allow_empty)
  (synopsis "Performance engineering of cryptographic primtives in OxCaml")
  (license "MIT")
  (authors "Anirudh Sudhir")
