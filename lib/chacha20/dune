@@ -1,5 +1,6 @@
 (library
  (name chacha20)
+ (package oxcrypto)
  (libraries stdlib_upstream_compatible)
  (foreign_stubs
   (language c)

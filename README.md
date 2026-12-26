@@ -40,6 +40,29 @@ The small sizes favour OpenSSL as `openssl speed` does not time the key and nonc
 
 ---
 
+## Usage
+
+The package is not published to an opam repository. Install it from GitHub in a switch with the OxCaml compiler ([Setup](#setup)):
+
+```sh
+opam pin add oxcrypto git+https://github.com/fplaunchpad/oxcrypto.git
+```
+
+Then add `oxcrypto` to the `libraries` field of your dune file:
+
+```ocaml
+let encrypt ~key ~nonce plaintext =
+  let ciphertext = Bytes.create (Bytes.length plaintext) in
+  Oxcrypto.Chacha20.encrypt ~key ~counter:1l ~nonce ~plaintext ~ciphertext;
+  ciphertext
+```
+
+`key` is 32 bytes and `nonce` is 12 bytes. Decryption is the same operation, with the ciphertext passed as `plaintext`. **Never use the same key and nonce for two messages.**
+
+`encrypt` uses the SIMD version on x86-64 and the scalar version on other architectures. `Oxcrypto.Chacha20.Scalar.encrypt` and `Oxcrypto.Chacha20.Vanilla.encrypt` can be used to compare the other implementations. They take the same arguments and give the same output.
+
+---
+
 ## Setup
 
 Requires a CPU with AVX2 and BMI2 on x86-64 (Intel Haswell or AMD Zen, and later).

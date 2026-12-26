@@ -1,0 +1,7 @@
+; The public library
+
+(library
+ (name oxcrypto)
+ (public_name oxcrypto)
+ (modules oxcrypto)
+ (libraries chacha20 chacha20_simd))

@@ -4,6 +4,7 @@
 
 (library
  (name chacha20_simd)
+ (package oxcrypto)
  (enabled_if
   (<> %{architecture} amd64))
  (libraries chacha20))
